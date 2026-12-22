@@ -7,6 +7,9 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&family=Space+Grotesk:wght@500;700&display=swap" rel="stylesheet">
+    <!-- Font Awesome brand icons (free icon set) for the GitHub and YouTube logos -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.7.2/css/fontawesome.min.css">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.7.2/css/brands.min.css">
     <style>
         /* ---------- Recall Rush design system: clean and calm ---------- */
         :root {
@@ -183,6 +186,13 @@
         .difficulty-help { margin: 10px 0 0; font-size: 0.85rem; color: var(--muted); }
 
         @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
+    
+        /* GitHub and YouTube logos, fixed in the bottom-right corner of the home page */
+        .socials { position: fixed; right: max(16px, env(safe-area-inset-right, 0px)); bottom: max(16px, env(safe-area-inset-bottom, 0px)); display: flex; gap: 10px; z-index: 20; }
+        .socials a { width: 44px; height: 44px; display: inline-flex; align-items: center; justify-content: center; border-radius: 50%; background: var(--surface); border: 1px solid var(--line); box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08); font-size: 22px; text-decoration: none; transition: transform 0.15s ease; }
+        .socials a:hover, .socials a:focus-visible { transform: translateY(-2px); }
+        .socials .github { color: #181717; }
+        .socials .youtube { color: #ff0000; }
     </style>
     {% block head %}{% endblock %}
 </head>
@@ -201,6 +211,13 @@
     <main>
         {% block content %}{% endblock %}
     </main>
+
+    {% if request.path == "/" %}
+    <nav class="socials" aria-label="Find me online">
+        <a class="github" href="https://github.com/zaqcore" target="_blank" rel="noopener" aria-label="GitHub" title="GitHub"><i class="fa-brands fa-github" aria-hidden="true"></i></a>
+        <a class="youtube" href="https://www.youtube.com/@zaqcore" target="_blank" rel="noopener" aria-label="YouTube" title="YouTube"><i class="fa-brands fa-youtube" aria-hidden="true"></i></a>
+    </nav>
+    {% endif %}
 
     {% block scripts %}{% endblock %}
 </body>

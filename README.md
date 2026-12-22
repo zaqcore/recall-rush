@@ -2,6 +2,8 @@
 
 **Turn your own notes or slides into simple revision notes, a quiz, and checked links to trusted revision websites and videos.**
 
+**Try it live: [recall-rush.onrender.com](https://recall-rush.onrender.com)** (free demo: it may take about a minute to wake up).
+
 Upload your class notes, a PDF, a Word document or a PowerPoint. Recall Rush rewrites them as short, clear revision notes split by topic. It then quizzes you, shows which topics you're weak on, and points you to real pages and videos on trusted sites to help you improve.
 
 | Revision notes from your own material | Pick how many questions and how hard |
@@ -72,8 +74,8 @@ Links are saved for each set of notes, so each topic is only searched once.
 You need Python 3 and two free API keys: Groq (console.groq.com) and Tavily (app.tavily.com).
 
 ```
-git clone https://github.com/zaqcore/ai-revision-tool.git
-cd ai-revision-tool
+git clone https://github.com/zaqcore/recall-rush.git
+cd recall-rush
 py -m pip install -r requirements.txt
 ```
 
