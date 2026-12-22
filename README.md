@@ -123,7 +123,6 @@ requirements.txt        Python packages
 
 ## What's next
 
-- Deploy it online on Hugging Face Spaces
 - Save edits made to the revision notes
 - Daily streaks, nickname-only accounts and a leaderboard
 

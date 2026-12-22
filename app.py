@@ -198,6 +198,7 @@ def inject_settings():
         "current_style": current_style(),
         "question_counts": QUESTION_COUNTS,
         "difficulties": DIFFICULTIES,
+        "online_demo": os.getenv("RENDER") == "true",
     }
 
 
@@ -737,9 +738,10 @@ def is_topic_page(url):
 
 def web_search(query, domains, max_results=10):
     """Search the web, but only inside the given trusted domains. Returns real pages
-    as a list of {"title", "url", "content"}. Returns [] if search isn't set up or fails."""
+    as a list of {"title", "url", "content"}, or None if the search itself failed
+    (for example, the month's free searches have run out)."""
     if not SEARCH_KEY or not domains:
-        return []
+        return None
     try:
         response = requests.post(
             SEARCH_URL,
@@ -756,11 +758,11 @@ def web_search(query, domains, max_results=10):
         )
         if response.status_code != 200:
             print(f"Web search failed ({response.status_code}): {response.text[:200]}")
-            return []
+            return None
         return [r for r in response.json().get("results", []) if r.get("url")]
     except (requests.RequestException, ValueError) as err:
         print(f"Web search failed: {err}")
-        return []
+        return None
 
 
 VIDEO_ID = re.compile(r"(?:youtube\.com/watch\?(?:[^#]*&)?v=|youtu\.be/)([A-Za-z0-9_-]{11})")
@@ -850,11 +852,14 @@ def make_search_phrases(topics, level):
 
 def search_and_check(topic, phrase, level):
     """Search trusted websites and YouTube for one topic, then check every result.
-    Returns the links that passed, best first, one per website or channel."""
+    Returns (links that passed, best first, one per website or channel; True if a search failed)."""
     site_ids = LEVEL_SITES.get(level, DEFAULT_SITES)
     domains = sorted({host for sid in site_ids for host in SITES[sid]["hosts"]})
     query = f"{phrase} {LEVEL_WORDS.get(level, '')}".strip()
-    results = web_search(query, domains, 10) + web_search(f"{query} video", ["youtube.com"], 15)
+    pages = web_search(query, domains, 10)
+    videos = web_search(f"{query} video", ["youtube.com"], 15)
+    failed = pages is None or videos is None
+    results = (pages or []) + (videos or [])
     keywords = topic_keywords(topic, phrase)
 
     jobs, seen = [], set()
@@ -889,7 +894,7 @@ def search_and_check(topic, phrase, level):
         if link["site_id"] not in used:
             used.add(link["site_id"])
             links.append(link)
-    return links
+    return links, failed
 
 
 def link_info(site_id):
@@ -927,21 +932,29 @@ def get_links(note_id, topics, level, allow_ai=True):
     if missing and allow_ai and SEARCH_KEY:
         phrases = make_search_phrases(missing, level)
         with ThreadPoolExecutor(max_workers=5) as pool:
-            found = dict(zip(missing, pool.map(
+            results = dict(zip(missing, pool.map(
                 lambda t: search_and_check(t, phrases[t][0], level), missing)))
+        found = {t: results[t][0] for t in missing}
+        failed = {t for t in missing if results[t][1]}
 
         # Found too little? Try one wider search (e.g. "water cycle" for "evapotranspiration")
-        thin = [t for t in missing if len(found[t]) < 3 and phrases[t][1].lower() != phrases[t][0].lower()]
+        thin = [t for t in missing if t not in failed and len(found[t]) < 3
+                and phrases[t][1].lower() != phrases[t][0].lower()]
         if thin:
             with ThreadPoolExecutor(max_workers=5) as pool:
                 extra = dict(zip(thin, pool.map(
                     lambda t: search_and_check(t, phrases[t][1], level), thin)))
             for topic in thin:
                 used = {link["site_id"] for link in found[topic]}
-                found[topic] += [link for link in extra[topic] if link["site_id"] not in used]
+                found[topic] += [link for link in extra[topic][0] if link["site_id"] not in used]
+                if extra[topic][1]:
+                    failed.add(topic)
 
         db = get_db()
         for topic in missing:
+            if topic in failed and not found[topic]:
+                saved[topic] = []  # search was down: show nothing now, try again next time
+                continue
             links = found[topic] or [{"site_id": "", "url": "", "kind": "none", "title": ""}]
             for link in links:  # an empty 'none' row means: searched, nothing passed
                 db.execute(
