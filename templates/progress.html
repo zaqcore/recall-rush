@@ -1,0 +1,42 @@
+{% extends "base.html" %}
+{% import "_topics.html" as topics %}
+
+{% block title %}Your progress - Recall Rush{% endblock %}
+
+{% block content %}
+<div class="page-head">
+    <div>
+        <h1>Your progress</h1>
+        <p class="page-sub">Every topic you've been quizzed on, weakest first.</p>
+    </div>
+</div>
+
+<section class="card">
+    {% if progress %}
+    <div class="stats">
+        <div class="stat"><strong>{{ summary.topics }}</strong><span>topics tracked</span></div>
+        <div class="stat {{ 'warn' if summary.weak }}"><strong>{{ summary.weak }}</strong><span>to revise</span></div>
+        <div class="stat"><strong>{{ summary.percentage }}%</strong><span>correct overall</span></div>
+    </div>
+    {% for t in progress %}
+    <div class="topic-row {{ 'weak' if t.weak }}">
+        <div class="row-head">
+            <strong>{{ t.topic }}{% if t.needs_more %} <span class="needs-more">· answer more questions to rate this</span>{% endif %}</strong>
+            <span class="row-score">{{ t.correct }}/{{ t.total }} ({{ t.percentage }}%)</span>
+        </div>
+        <div class="bar"><div class="bar-fill" style="width: {{ t.percentage }}%"></div></div>
+        {% if t.weak or t.links %}
+        {{ topics.link_row(t.topic, t.links, t.note_id) }}
+        {% endif %}
+    </div>
+    {% endfor %}
+    {% else %}
+    <p class="empty">Nothing here yet. Add some notes on the home page, take a quiz, and your score for each topic will appear here.</p>
+    {% endif %}
+</section>
+
+<div class="actions">
+    <a class="btn" href="/">Add notes</a>
+    <a class="btn btn-secondary" href="/history">Quiz history</a>
+</div>
+{% endblock %}

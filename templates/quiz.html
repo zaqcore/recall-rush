@@ -1,43 +1,62 @@
-<!DOCTYPE html>
-<html lang="en">
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Quiz - AI Revision Tool</title>
-    <style>
-        body { font-family: Arial, sans-serif; max-width: 700px; margin: 40px auto; padding: 0 20px; background: #f5f5f5; color: #222; }
-        h1 { color: #0f6e56; }
-        .question-box { background: #fff; border: 1px solid #ddd; border-radius: 8px; padding: 20px; margin-bottom: 20px; }
-        .question-box h3 { margin-top: 0; }
-        label { display: block; padding: 8px 12px; margin: 4px 0; border-radius: 6px; cursor: pointer; }
-        label:hover { background: #e1f5ee; }
-        input[type="radio"] { margin-right: 8px; }
-        button { background: #0f6e56; color: #fff; border: none; padding: 12px 32px; border-radius: 6px; font-size: 16px; cursor: pointer; font-weight: bold; }
-        button:hover { background: #085041; }
-        a { color: #0f6e56; }
-    </style>
-</head>
-<body>
-    <h1>Quiz Time</h1>
-    <p>Answer all 5 questions, then hit Submit to see your score.</p>
+{% extends "base.html" %}
 
-    <form method="POST" action="/submit-quiz">
-               {% for q in questions %}
-        {% set qnum = loop.index0 %}
-        <div class="question-box">
-            <h3>Q{{ loop.index }}: {{ q.question }}</h3>
-            {% for option in q.options %}
-            <label>
-                <input type="radio" name="q{{ qnum }}" value="{{ option[0] }}" required>
-                {{ option }}
-            </label>
-            {% endfor %}
-        </div>
+{% block title %}Quiz: {{ topic }} - Recall Rush{% endblock %}
+
+{% block content %}
+<div class="page-head">
+    <div>
+        <h1>Quiz</h1>
+        <p class="page-sub">{{ topic }} · {{ difficulty_label }} · {{ questions | length }} questions</p>
+    </div>
+</div>
+<p class="muted">Pick one answer for each question, then submit to see your score.</p>
+
+<form method="POST" action="/submit-quiz" id="quiz-form">
+    <input type="hidden" name="quiz_id" value="{{ quiz_id }}">
+    {% for q in questions %}
+    {% set qnum = loop.index0 %}
+    <fieldset class="card question" style="margin-inline: 0;">
+        <h3>Q{{ loop.index }}: {{ q.question }}</h3>
+        {% for option in q.options %}
+        <label class="answer-option">
+            <input type="radio" name="q{{ qnum }}" value="{{ option[0] }}" required>
+            <span>{{ option }}</span>
+        </label>
         {% endfor %}
-        <button type="submit">Submit Answers</button>
-    </form>
+    </fieldset>
+    {% endfor %}
 
-    <br>
-    <a href="/">Back to upload</a>
-</body>
-</html>
+    <div class="actions">
+        <button type="submit" class="btn" id="submit-answers">Submit answers</button>
+        <a class="btn btn-secondary" href="/">Leave quiz</a>
+    </div>
+</form>
+{% endblock %}
+
+{% block scripts %}
+<script>
+    var form = document.getElementById("quiz-form");
+    var handedIn = false;
+
+    form.addEventListener("submit", function () {
+        handedIn = true;
+        // Marking, tips and links take a few seconds: show that it's working
+        var button = document.getElementById("submit-answers");
+        button.disabled = true;
+        button.textContent = "Marking your answers...";
+        // Lock the answers. This runs just after the browser has packed them up to send,
+        // so the locked answers still get sent.
+        setTimeout(function () {
+            form.querySelectorAll("input[type=radio]").forEach(function (box) { box.disabled = true; });
+        }, 0);
+    });
+
+    // Pressing Back can bring this page back from the browser's memory.
+    // If the answers were already handed in, go to the result instead.
+    window.addEventListener("pageshow", function (event) {
+        if (event.persisted && handedIn) {
+            window.location.replace("/quiz/{{ quiz_id }}");
+        }
+    });
+</script>
+{% endblock %}

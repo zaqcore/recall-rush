@@ -1,0 +1,36 @@
+{% extends "base.html" %}
+{% import "_topics.html" as topics %}
+{% import "_quiz_setup.html" as qs with context %}
+
+{% block title %}{{ attempt["topic"] }}: {{ attempt["score"] }}/{{ attempt["total"] }} - Recall Rush{% endblock %}
+
+{% block content %}
+{% if locked %}
+<p class="notice">You've already handed this quiz in, so your answers are locked. Here's your result.</p>
+{% endif %}
+<section class="card score-banner">
+    <p class="meta">{{ attempt["topic"] }} · {{ attempt["taken_at"][:16].replace("T", " at ") }}{% if difficulty_label %} · {{ difficulty_label }}{% endif %}</p>
+    <p class="score">{{ attempt["score"] }} / {{ attempt["total"] }}</p>
+</section>
+
+{{ topics.revise_box(breakdown, note_id) }}
+
+<h2>Your answers</h2>
+{% for r in results %}
+{{ topics.answer_card(r, loop.index) }}
+{% endfor %}
+
+{{ topics.topic_section(breakdown, note_id, level_label) }}
+
+{% if not note_id %}
+<p class="muted small">The notes for this quiz weren't saved. Quizzes taken from now on keep their notes.</p>
+{% endif %}
+
+<div class="actions">
+    {% if note_id %}
+    <a class="btn" href="/notes/{{ note_id }}">View notes</a>
+    {{ qs.quiz_setup(setup, "Retake quiz", secondary=True) }}
+    {% endif %}
+    <a class="btn btn-secondary" href="/history">Back to history</a>
+</div>
+{% endblock %}

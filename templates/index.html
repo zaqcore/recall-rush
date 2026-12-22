@@ -1,117 +1,117 @@
-<!DOCTYPE html>
-<html lang="en">
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>AI Revision Tool</title>
-    <style>
-        #drop-zone {
-            border: 3px dashed #999;
-            border-radius: 12px;
-            padding: 40px;
-            text-align: center;
-            max-width: 460px;
-            cursor: pointer;
-            color: #555;
-        }
-        #drop-zone.dragover {
-            border-color: #2563eb;
-            background-color: #eff6ff;
-            color: #2563eb;
-        }
-        #file-name {
-            margin-top: 10px;
-            font-weight: bold;
-        }
-        #error-message {
-            color: #b91c1c;
-            font-weight: bold;
-            margin-top: 10px;
-        }
-        .small-print {
-            font-size: 0.9em;
-            color: #777;
-        }
-    </style>
-</head>
-<body>
-    <h1>AI Revision Tool</h1>
-    <p>Upload your notes or paste your text below to get started.</p>
+{% extends "base.html" %}
 
-    <form action="/revise" method="POST" enctype="multipart/form-data">
+{% block title %}Recall Rush - Revise from your own notes{% endblock %}
 
-        <h2>Option 1: Paste your notes</h2>
-        <textarea name="text_input" rows="10" cols="60"
-                  placeholder="Paste your notes here..."></textarea>
+{% block content %}
+<div class="page-head">
+    <div>
+        <h1>Revise from your own notes</h1>
+        <p class="page-sub">Simple revision notes, a quiz, and the best places to learn more.</p>
+    </div>
+</div>
 
-        <h2>Option 2: Upload a file</h2>
-        <div id="drop-zone">
-            <p>Drag and drop a file here, or click to choose one</p>
-            <p class="small-print">Accepts: PDF, PowerPoint (.pptx), Word (.docx), Text (.txt)</p>
-            <p id="file-name"></p>
+<section class="card">
+    <h2>About you</h2>
+    <p class="muted small">Used to pick revision websites and videos that suit you.</p>
+    <form action="/settings" method="POST" class="settings-form">
+        <div class="field">
+            <label for="level">Year group</label>
+            <select name="level" id="level" required>
+                <option value="" disabled {% if not current_level %}selected{% endif %}>Choose one</option>
+                {% for key, label in levels.items() %}
+                <option value="{{ key }}" {% if key == current_level %}selected{% endif %}>{{ label }}</option>
+                {% endfor %}
+            </select>
         </div>
-        <input type="file" name="file_input" id="file-input"
-               accept=".pdf,.pptx,.docx,.txt" hidden>
-        <p id="error-message"></p>
-
-        <button type="submit">Generate Revision Material</button>
-
+        <div class="field">
+            <label for="style">How you like to learn</label>
+            <select name="style" id="style">
+                {% for key, label in styles.items() %}
+                <option value="{{ key }}" {% if key == current_style %}selected{% endif %}>{{ label }}</option>
+                {% endfor %}
+            </select>
+        </div>
+        <button type="submit" class="btn btn-secondary btn-small">Save</button>
     </form>
+    {% if request.args.get("saved") and level_label %}
+    <p class="saved-note">Saved: {{ level_label }}, {{ styles[current_style] | lower }}.</p>
+    {% elif not level_label %}
+    <p class="notice" style="margin: 12px 0 0;">Choose your year group so the links match your level.</p>
+    {% endif %}
+</section>
 
-    <script>
-        const dropZone = document.getElementById("drop-zone");
-        const fileInput = document.getElementById("file-input");
-        const fileName = document.getElementById("file-name");
-        const errorMessage = document.getElementById("error-message");
+<section class="card">
+    <h2>Add notes</h2>
+    <p class="muted">Paste text or upload a file. Recall Rush turns it into simple revision notes, then quizzes you on them.</p>
 
-        const allowedExtensions = [".pdf", ".pptx", ".docx", ".txt"];
+    <form action="/revise" method="POST" enctype="multipart/form-data" id="notes-form">
+        <div class="upload-grid">
+            <div>
+                <label class="field-label" for="text-input">Paste your notes</label>
+                <textarea name="text_input" id="text-input" placeholder="Paste your notes here..."></textarea>
+            </div>
+            <div>
+                <span class="field-label">Or upload a file</span>
+                <div id="drop-zone" role="button" tabindex="0" aria-label="Choose a file to upload">
+                    <p><strong>Drop a file here</strong> or click to choose one</p>
+                    <p class="small">PDF, PowerPoint (.pptx), Word (.docx) or text (.txt)</p>
+                    <p id="file-name"></p>
+                </div>
+                <input type="file" name="file_input" id="file-input" accept=".pdf,.pptx,.docx,.txt" hidden>
+            </div>
+        </div>
+        <p id="error-message" class="field-error"></p>
+        <button type="submit" class="btn" id="make-notes">Make revision notes</button>
+    </form>
+</section>
+{% endblock %}
 
-        // Check the file type and show either its name or an error
-        function checkFile(file) {
-            const name = file.name.toLowerCase();
-            const isAllowed = allowedExtensions.some((ext) => name.endsWith(ext));
+{% block scripts %}
+<script>
+    const dropZone = document.getElementById("drop-zone");
+    const fileInput = document.getElementById("file-input");
+    const fileName = document.getElementById("file-name");
+    const errorMessage = document.getElementById("error-message");
+    const allowedExtensions = [".pdf", ".pptx", ".docx", ".txt"];
 
-            if (isAllowed) {
-                errorMessage.textContent = "";
-                fileName.textContent = "Selected: " + file.name;
-                return true;
-            }
-
-            fileInput.value = "";
-            fileName.textContent = "";
-            errorMessage.textContent =
-                "Sorry, that file type isn't supported. Please use PDF, PPTX, DOCX or TXT.";
-            return false;
+    // Check the file type and show either its name or an error
+    function checkFile(file) {
+        const name = file.name.toLowerCase();
+        if (allowedExtensions.some((ext) => name.endsWith(ext))) {
+            errorMessage.textContent = "";
+            fileName.textContent = "Selected: " + file.name;
+            return true;
         }
+        fileInput.value = "";
+        fileName.textContent = "";
+        errorMessage.textContent = "Sorry, that file type isn't supported. Please use PDF, PPTX, DOCX or TXT.";
+        return false;
+    }
 
-        // Clicking the zone opens the normal file picker
-        dropZone.addEventListener("click", () => fileInput.click());
+    // Clicking (or pressing Enter on) the zone opens the normal file picker
+    dropZone.addEventListener("click", () => fileInput.click());
+    dropZone.addEventListener("keydown", (e) => {
+        if (e.key === "Enter" || e.key === " ") { e.preventDefault(); fileInput.click(); }
+    });
+    dropZone.addEventListener("dragover", (e) => { e.preventDefault(); dropZone.classList.add("dragover"); });
+    dropZone.addEventListener("dragleave", () => dropZone.classList.remove("dragover"));
 
-        dropZone.addEventListener("dragover", (e) => {
-            e.preventDefault();
-            dropZone.classList.add("dragover");
-        });
+    // When a file is dropped, check it, then hand it to the hidden input
+    dropZone.addEventListener("drop", (e) => {
+        e.preventDefault();
+        dropZone.classList.remove("dragover");
+        const file = e.dataTransfer.files[0];
+        if (file && checkFile(file)) fileInput.files = e.dataTransfer.files;
+    });
+    fileInput.addEventListener("change", () => {
+        if (fileInput.files.length > 0) checkFile(fileInput.files[0]);
+    });
 
-        dropZone.addEventListener("dragleave", () => {
-            dropZone.classList.remove("dragover");
-        });
-
-        // When a file is dropped, check it, then hand it to the hidden input
-        dropZone.addEventListener("drop", (e) => {
-            e.preventDefault();
-            dropZone.classList.remove("dragover");
-            const file = e.dataTransfer.files[0];
-            if (file && checkFile(file)) {
-                                fileInput.files = e.dataTransfer.files;
-            }
-        });
-
-        // Same check when they use the click-to-choose route
-        fileInput.addEventListener("change", () => {
-            if (fileInput.files.length > 0) {
-                checkFile(fileInput.files[0]);
-            }
-        });
-    </script>
-</body>
-</html>
+    // Show that the AI is working
+    document.getElementById("notes-form").addEventListener("submit", () => {
+        const button = document.getElementById("make-notes");
+        button.disabled = true;
+        button.textContent = "Making your notes...";
+    });
+</script>
+{% endblock %}

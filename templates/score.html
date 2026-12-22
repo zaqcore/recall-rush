@@ -1,83 +1,42 @@
-<!DOCTYPE html>
-<html lang="en">
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Your Score - AI Revision Tool</title>
-    <style>
-        body { font-family: Arial, sans-serif; max-width: 700px; margin: 40px auto; padding: 0 20px; background: #f5f5f5; color: #222; }
-        h1 { color: #0f6e56; }
-        .score-banner { background: #0f6e56; color: #fff; padding: 24px; border-radius: 10px; text-align: center; margin-bottom: 24px; }
-        .score-banner h2 { margin: 0; font-size: 2rem; }
-        .score-banner p { margin: 8px 0 0; font-size: 1.1rem; }
-        .result-box { background: #fff; border: 1px solid #ddd; border-radius: 8px; padding: 16px 20px; margin-bottom: 14px; }
-        .result-box h3 { margin-top: 0; }
-        .correct { border-left: 4px solid #3b6d11; }
-        .wrong { border-left: 4px solid #c0392b; }
-        .option { margin: 4px 0; padding: 6px 10px; border-radius: 4px; }
-        .option-correct { background: #eaf3de; border: 1px solid #3b6d11; }
-        .option-wrong { background: #fdecea; border: 1px solid #c0392b; }
-        .option-neutral { background: transparent; border: 1px solid transparent; }
-        .tag { display: inline-block; padding: 3px 10px; border-radius: 4px; font-size: 0.85rem; font-weight: bold; }
-        .tag-correct { background: #eaf3de; color: #3b6d11; }
-        .tag-wrong { background: #fdecea; color: #c0392b; }
-        .explanation { margin-top: 10px; padding: 10px 14px; background: #f0f7ff; border-left: 3px solid #2a7ab5; border-radius: 4px; font-size: 0.92rem; color: #1a4971; }
-        a { color: #0f6e56; }
-        .buttons { margin-top: 20px; }
-        .buttons a { display: inline-block; margin-right: 12px; padding: 10px 20px; background: #0f6e56; color: #fff; border-radius: 6px; text-decoration: none; font-weight: bold; }
-        .buttons a:hover { background: #085041; }
-    </style>
-</head>
-<body>
-    <div class="score-banner">
-        <h2>{{ score }} / {{ total }}</h2>
-        <p>
-            {% if score == total %}
-                Perfect score! You nailed it.
-            {% elif score >= total * 0.6 %}
-                Good effort! Review the explanations below.
-            {% else %}
-                Keep studying! Read the explanations below and try again.
-            {% endif %}
-        </p>
-    </div>
+{% extends "base.html" %}
+{% import "_topics.html" as topics %}
+{% import "_quiz_setup.html" as qs with context %}
 
-    {% for r in results %}
-    <div class="result-box {{ 'correct' if r.is_correct else 'wrong' }}">
-        <h3>Q{{ loop.index }}: {{ r.question }}</h3>
+{% block title %}Your score: {{ score }}/{{ total }} - Recall Rush{% endblock %}
 
-        {% for option in r.options %}
-        {% set letter = option[0] %}
-        <p class="option
-            {%- if letter == r.correct_answer %} option-correct
-            {%- elif letter == r.user_answer and not r.is_correct %} option-wrong
-            {%- else %} option-neutral
-            {%- endif %}">
-            {{ option }}
-            {% if letter == r.correct_answer %} ✓{% endif %}
-            {% if letter == r.user_answer and not r.is_correct %} ✗{% endif %}
-        </p>
-        {% endfor %}
+{% block content %}
+{% if level_up %}
+<div class="level-up">{{ level_up[0] }} is too easy for you now: 3 perfect scores in a row. Try {{ level_up[1] }} next time.</div>
+{% endif %}
 
-        <p>
-            {% if r.is_correct %}
-                <span class="tag tag-correct">Correct</span>
-            {% else %}
-                <span class="tag tag-wrong">Wrong</span> — you picked <strong>{{ r.user_answer }}</strong>
-            {% endif %}
-        </p>
-
-        {% if r.explanation %}
-        <div class="explanation">
-            <strong>{% if r.is_correct %}Why this is right:{% else %}The correct answer is {{ r.correct_answer }} because:{% endif %}</strong>
-            {{ r.explanation }}
-        </div>
+<section class="card score-banner">
+    {% if difficulty_label %}<p class="meta">{{ difficulty_label }} quiz</p>{% endif %}
+    <p class="score">{{ score }} / {{ total }}</p>
+    <p>
+        {% if score == total %}
+            Perfect score! You nailed it.
+        {% elif score >= total * 0.6 %}
+            Nice work! Review the explanations below to lock it in.
+        {% else %}
+            Good effort! Every attempt helps. Review the explanations below and give it another go.
         {% endif %}
-    </div>
-    {% endfor %}
+    </p>
+</section>
 
-    <div class="buttons">
-        <a href="/">Upload New Notes</a>
-    </div>
-</body>
-</html>
+{{ topics.revise_box(breakdown, note_id) }}
+
+<h2>Your answers</h2>
+{% for r in results %}
+{{ topics.answer_card(r, loop.index) }}
+{% endfor %}
+
+{{ topics.topic_section(breakdown, note_id, level_label) }}
+
+<div class="actions">
+    {% if note_id %}
+    {{ qs.quiz_setup(setup, "Retake quiz") }}
+    <a class="btn btn-secondary" href="/notes/{{ note_id }}">Review notes</a>
+    {% endif %}
+    <a class="btn btn-secondary" href="/progress">Your progress</a>
+</div>
+{% endblock %}

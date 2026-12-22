@@ -1,52 +1,478 @@
+import html
+import json
 import os
 import re
-import requests
+import secrets
+import sqlite3
+import time
+from concurrent.futures import ThreadPoolExecutor
+from datetime import datetime, timedelta
+from urllib.parse import quote_plus, urlparse
+
 import docx
 import markdown
 import pdfplumber
+import requests
 from dotenv import load_dotenv
-from flask import Flask, render_template, request, session
+from flask import Flask, make_response, redirect, render_template, request, session
 from pptx import Presentation
 
 load_dotenv()
 
 app = Flask(__name__)
 app.secret_key = os.getenv("SECRET_KEY", "fallback-dev-key")
+app.permanent_session_lifetime = timedelta(days=365)  # remember the visitor for a year
 
 API_KEY = os.getenv("GROQ_API_KEY")
 API_URL = "https://api.groq.com/openai/v1/chat/completions"
-MODEL = "openai/gpt-oss-20b"
+MODEL = "openai/gpt-oss-20b"           # main model: revision notes and quizzes
+HELPER_MODEL = "openai/gpt-oss-120b"  # second model with its own daily limit: tips and links
+SEARCH_KEY = os.getenv("TAVILY_API_KEY")  # free web search (app.tavily.com), finds real pages
+SEARCH_URL = "https://api.tavily.com/search"
+OEMBED_URL = "https://www.youtube.com/oembed"  # free, no key: tells us a video's title and channel
 MAX_CHARS = 12000
+DATABASE = "revision_tool.db"
+WEAK_THRESHOLD = 60  # a topic below this percentage counts as weak
+MIN_ANSWERS = 2      # answers needed on a topic before we judge it
+LEVEL_UP_STREAK = 3  # perfect scores in a row before we suggest a harder level
+
+QUESTION_COUNTS = (5, 10, 15)
+DIFFICULTIES = {"easy": "Easy", "medium": "Medium", "hard": "Hard"}
+NEXT_DIFFICULTY = {"easy": "medium", "medium": "hard"}
+DIFFICULTY_RULES = {
+    "easy": "Easy: test key facts and definitions taken straight from the notes. "
+            "Wrong options should be clearly wrong.",
+    "medium": "Medium: test understanding of why and how things work. "
+              "Wrong options should be believable.",
+    "hard": "Hard: make the reader apply the ideas to new examples or situations "
+            "that are not in the notes. Wrong options should be close to the right "
+            "answer and based on common mistakes.",
+}
+
+# Year groups the user can pick on the home page
+LEVELS = {
+    "ks3": "KS3",
+    "gcse": "GCSE",
+    "alevel": "A-level / BTEC",
+    "uni": "University",
+}
+
+# How the learner likes to learn (chosen on the home page). It decides which kinds
+# of resource come first. Weak topics always get a mix, because mixing formats helps.
+STYLES = {
+    "mix": "A bit of everything",
+    "read": "Reading",
+    "watch": "Watching videos",
+    "practise": "Practising questions",
+}
+# How many links of each kind: weak topics get up to 5, strong topics 2.
+QUOTAS = {
+    True: {  # weak topic
+        "mix": {"explain": 2, "video": 2, "practice": 1},
+        "read": {"explain": 3, "video": 2},
+        "watch": {"video": 3, "explain": 2},
+        "practise": {"explain": 2, "video": 2, "practice": 1},
+    },
+    False: {  # strong topic
+        "mix": {"practice": 1, "explain": 1},
+        "read": {"explain": 1, "practice": 1},
+        "watch": {"video": 1, "practice": 1},
+        "practise": {"practice": 2},
+    },
+}
+TYPE_ORDER = {
+    "mix": ["explain", "video", "practice"],
+    "read": ["explain", "video", "practice"],
+    "watch": ["video", "explain", "practice"],
+    "practise": ["practice", "explain", "video"],
+}
+LINKS_VERSION = 3  # bump to throw away saved links when the link rules change
+
+# Trusted revision websites. Links only ever come from these, and every link is a real
+# page that a web search found and we then visited to check.
+#   type  = explain (lessons and articles) or practice (questions, past papers)
+#   hosts = the only web addresses a link to this site may point at
+#   path  = for sites that live inside a bigger site, e.g. BBC Bitesize
+#   spa   = the site builds its pages in the browser, so the page title we download
+#           is the same for every page. We use the search engine's title instead.
+SITES = {
+    "bitesize": {"name": "BBC Bitesize", "type": "explain", "hosts": ["bbc.co.uk"], "path": "/bitesize"},
+    "oak": {"name": "Oak National Academy", "type": "explain", "hosts": ["thenational.academy"], "spa": True},
+    "savemyexams": {"name": "Save My Exams", "type": "explain", "hosts": ["savemyexams.com"]},
+    "khan": {"name": "Khan Academy", "type": "explain", "hosts": ["khanacademy.org"], "spa": True},
+    "britannica": {"name": "Britannica", "type": "explain", "hosts": ["britannica.com"]},
+    "internetgeography": {"name": "Internet Geography", "type": "explain", "hosts": ["internetgeography.net"]},
+    "coolgeography": {"name": "Cool Geography", "type": "explain", "hosts": ["coolgeography.co.uk"]},
+    "tutor2u": {"name": "tutor2u", "type": "explain", "hosts": ["tutor2u.net"]},
+    "chemguide": {"name": "Chemguide", "type": "explain", "hosts": ["chemguide.co.uk"]},
+    "ada": {"name": "Ada Computer Science", "type": "explain", "hosts": ["adacomputerscience.org"], "spa": True},
+    "gfg": {"name": "GeeksforGeeks", "type": "explain", "hosts": ["geeksforgeeks.org"]},
+    "w3schools": {"name": "W3Schools", "type": "explain", "hosts": ["w3schools.com"]},
+    "openlearn": {"name": "OpenLearn", "type": "explain", "hosts": ["open.edu"], "path": "/openlearn"},
+    "mit": {"name": "MIT OpenCourseWare", "type": "explain", "hosts": ["ocw.mit.edu"]},
+    "mdn": {"name": "MDN Web Docs", "type": "explain", "hosts": ["developer.mozilla.org"]},
+    "coursera": {"name": "Coursera", "type": "explain", "hosts": ["coursera.org"], "spa": True},
+    "pmt": {"name": "Physics & Maths Tutor", "type": "practice", "hosts": ["physicsandmathstutor.com"]},
+    "corbett": {"name": "Corbettmaths", "type": "practice", "hosts": ["corbettmaths.com"]},
+    "mathsgenie": {"name": "Maths Genie", "type": "practice", "hosts": ["mathsgenie.co.uk"]},
+}
+
+# Which websites suit which year group
+LEVEL_SITES = {
+    "ks3": ["bitesize", "oak", "khan", "britannica", "internetgeography", "corbett"],
+    "gcse": ["bitesize", "oak", "savemyexams", "khan", "internetgeography", "coolgeography", "tutor2u",
+             "ada", "britannica", "pmt", "corbett", "mathsgenie"],
+    "alevel": ["savemyexams", "khan", "coolgeography", "internetgeography", "tutor2u", "chemguide", "ada",
+               "gfg", "w3schools", "openlearn", "britannica", "pmt", "mathsgenie"],
+    "uni": ["gfg", "mit", "openlearn", "mdn", "coursera", "khan", "britannica", "w3schools"],
+}
+DEFAULT_SITES = ["bitesize", "savemyexams", "khan", "britannica", "openlearn", "gfg", "pmt"]
+
+# Trusted YouTube channels. A video is only shown if YouTube itself says it belongs to
+# one of these handles. Every handle here was checked against YouTube on 22 Dec 2026.
+# (Names are NOT used: anyone can call their channel "Cognito", but only one channel owns @cognitoedu.)
+CHANNELS = {
+    "cognito": {"name": "Cognito", "handles": ["cognitoedu"], "levels": ["ks3", "gcse", "alevel"]},
+    "fsl": {"name": "Free Science Lessons", "handles": ["freesciencelessons"], "levels": ["gcse", "alevel"]},
+    "amoeba": {"name": "Amoeba Sisters", "handles": ["amoebasisters"], "levels": ["ks3", "gcse", "alevel"]},
+    "bitesize": {"name": "BBC Bitesize", "handles": ["bbcbitesizegcse"], "levels": ["gcse"]},
+    "savemyexams": {"name": "Save My Exams", "handles": ["savemyexams"], "levels": ["gcse", "alevel"]},
+    "tutor2u": {"name": "tutor2u", "handles": ["tutor2u-official"], "levels": ["gcse", "alevel"]},
+    "craigndave": {"name": "Craig'n'Dave", "handles": ["craigndave"], "levels": ["gcse", "alevel"]},
+    "corbett": {"name": "Corbettmaths", "handles": ["corbettmaths"], "levels": ["ks3", "gcse"]},
+    "mrbruff": {"name": "Mr Bruff", "handles": ["mrbruff"], "levels": ["gcse", "alevel"]},
+    "allery": {"name": "Allery Chemistry", "handles": ["allerychemistry"], "levels": ["gcse", "alevel"]},
+    "khan": {"name": "Khan Academy", "handles": ["khanacademy"], "levels": ["ks3", "gcse", "alevel", "uni"]},
+    "crashcourse": {"name": "CrashCourse", "handles": ["crashcourse"], "levels": ["gcse", "alevel", "uni"]},
+    "teded": {"name": "TED-Ed", "handles": ["teded"], "levels": ["ks3", "gcse", "alevel", "uni"]},
+    "profdave": {"name": "Professor Dave Explains", "handles": ["professordaveexplains"], "levels": ["alevel", "uni"]},
+    "orgchem": {"name": "The Organic Chemistry Tutor", "handles": ["theorganicchemistrytutor"],
+                "levels": ["alevel", "uni"]},
+    "computerphile": {"name": "Computerphile", "handles": ["computerphile"], "levels": ["alevel", "uni"]},
+    "3b1b": {"name": "3Blue1Brown", "handles": ["3blue1brown"], "levels": ["alevel", "uni"]},
+    "freecodecamp": {"name": "freeCodeCamp", "handles": ["freecodecamp"], "levels": ["alevel", "uni"]},
+    "mitocw": {"name": "MIT OpenCourseWare", "handles": ["mitocw"], "levels": ["uni"]},
+}
+LEVEL_WORDS = {"ks3": "KS3", "gcse": "GCSE", "alevel": "A-level", "uni": "university"}
+
+CHECK_HEADERS = {"User-Agent": "Mozilla/5.0 (compatible; RevisionToolLinkCheck/1.0)"}
 
 
-def extract_text(file):
-    """Pull plain text out of an uploaded file."""
-    name = file.filename.lower()
+class AIBusyError(Exception):
+    """The free AI limit was hit. The message is safe to show to the user."""
 
-    if name.endswith(".txt"):
-        return file.read().decode("utf-8", errors="ignore")
 
-    if name.endswith(".docx"):
-        document = docx.Document(file.stream)
-        return "\n".join(paragraph.text for paragraph in document.paragraphs)
+# ---------------------------------------------------------------- visitors
 
-    if name.endswith(".pptx"):
-        presentation = Presentation(file.stream)
-        lines = []
-        for number, slide in enumerate(presentation.slides, start=1):
-            lines.append(f"--- Slide {number} ---")
-            for shape in slide.shapes:
-                if shape.has_text_frame:
-                    for paragraph in shape.text_frame.paragraphs:
-                        lines.append(paragraph.text)
-        return "\n".join(lines)
+@app.before_request
+def ensure_visitor():
+    """Give every browser its own private id, so visitors never see each other's data."""
+    if "uid" not in session:
+        session.permanent = True
+        session["uid"] = secrets.token_hex(16)
+        claim_unowned_data(session["uid"])
 
-    if name.endswith(".pdf"):
-        with pdfplumber.open(file.stream) as pdf:
-            pages = [page.extract_text() or "" for page in pdf.pages]
-        return "\n".join(pages)
 
+def current_user():
+    return session.get("uid")
+
+
+def claim_unowned_data(uid):
+    """Notes and quizzes saved before ids existed belong to the first visitor (you, on your laptop)."""
+    db = get_db()
+    for table in ("notes", "quiz_attempts", "quizzes"):
+        db.execute(f"UPDATE {table} SET user_id = ? WHERE user_id IS NULL", (uid,))
+    db.commit()
+    db.close()
+
+
+@app.context_processor
+def inject_settings():
+    """Make the year group and quiz options available on every page."""
+    level = session.get("level")
+    return {
+        "levels": LEVELS,
+        "current_level": level,
+        "level_label": LEVELS.get(level),
+        "styles": STYLES,
+        "current_style": current_style(),
+        "question_counts": QUESTION_COUNTS,
+        "difficulties": DIFFICULTIES,
+    }
+
+
+def current_style():
+    style = session.get("style", "mix")
+    return style if style in STYLES else "mix"
+
+
+@app.template_filter("slug")
+def slug(name):
+    """Turn a topic name into a link anchor, e.g. 'SQL Joins' -> 'sql-joins'."""
+    return re.sub(r"[^a-z0-9]+", "-", name.lower()).strip("-")
+
+
+# ---------------------------------------------------------------- database
+
+def add_column_if_missing(db, table, column, column_type):
+    """Add a column to an existing table if it is not there yet."""
+    existing = [row["name"] for row in db.execute(f"PRAGMA table_info({table})")]
+    if column not in existing:
+        db.execute(f"ALTER TABLE {table} ADD COLUMN {column} {column_type}")
+
+
+def get_db():
+    """Connect to the SQLite database and make sure every table exists."""
+    db = sqlite3.connect(DATABASE)
+    db.row_factory = sqlite3.Row
+    db.execute(
+        "CREATE TABLE IF NOT EXISTS notes ("
+        "id INTEGER PRIMARY KEY AUTOINCREMENT, "
+        "topic TEXT NOT NULL, "
+        "original_text TEXT NOT NULL, "
+        "revision_html TEXT NOT NULL, "
+        "created_at TEXT NOT NULL)"
+    )
+    db.execute(
+        "CREATE TABLE IF NOT EXISTS quiz_attempts ("
+        "id INTEGER PRIMARY KEY AUTOINCREMENT, "
+        "topic TEXT NOT NULL, "
+        "score INTEGER NOT NULL, "
+        "total INTEGER NOT NULL, "
+        "percentage REAL NOT NULL, "
+        "taken_at TEXT NOT NULL)"
+    )
+    db.execute(
+        "CREATE TABLE IF NOT EXISTS question_results ("
+        "id INTEGER PRIMARY KEY AUTOINCREMENT, "
+        "attempt_id INTEGER NOT NULL, "
+        "question TEXT NOT NULL, "
+        "user_answer TEXT NOT NULL, "
+        "correct_answer TEXT NOT NULL, "
+        "is_correct INTEGER NOT NULL, "
+        "FOREIGN KEY (attempt_id) REFERENCES quiz_attempts(id))"
+    )
+    # Website picks, saved per set of notes and year group so they are only made once.
+    db.execute(
+        "CREATE TABLE IF NOT EXISTS topic_links ("
+        "id INTEGER PRIMARY KEY AUTOINCREMENT, "
+        "note_id INTEGER NOT NULL, "
+        "level TEXT NOT NULL, "
+        "topic TEXT NOT NULL, "
+        "site_id TEXT NOT NULL, "
+        "search_term TEXT NOT NULL)"
+    )
+    # "How to do better" tips, saved with the attempt they were written for.
+    db.execute(
+        "CREATE TABLE IF NOT EXISTS attempt_tips ("
+        "id INTEGER PRIMARY KEY AUTOINCREMENT, "
+        "attempt_id INTEGER NOT NULL, "
+        "topic TEXT NOT NULL, "
+        "tip TEXT NOT NULL)"
+    )
+    # Quizzes waiting to be answered. A 15-question quiz is too big for a cookie,
+    # so it lives here until it is submitted.
+    db.execute(
+        "CREATE TABLE IF NOT EXISTS quizzes ("
+        "id INTEGER PRIMARY KEY AUTOINCREMENT, "
+        "note_id INTEGER NOT NULL, "
+        "num_questions INTEGER NOT NULL, "
+        "difficulty TEXT NOT NULL, "
+        "questions_json TEXT NOT NULL, "
+        "submitted INTEGER NOT NULL DEFAULT 0, "
+        "created_at TEXT NOT NULL)"
+    )
+    # Columns added as the app grew. Older databases get them here; old data is kept.
+    add_column_if_missing(db, "notes", "user_id", "TEXT")
+    add_column_if_missing(db, "quiz_attempts", "note_id", "INTEGER")
+    add_column_if_missing(db, "quiz_attempts", "user_id", "TEXT")
+    add_column_if_missing(db, "quiz_attempts", "difficulty", "TEXT")
+    add_column_if_missing(db, "quiz_attempts", "quiz_id", "INTEGER")
+    add_column_if_missing(db, "question_results", "options", "TEXT")
+    add_column_if_missing(db, "question_results", "explanation", "TEXT")
+    add_column_if_missing(db, "question_results", "topic", "TEXT")
+    add_column_if_missing(db, "topic_links", "url", "TEXT")
+    add_column_if_missing(db, "topic_links", "kind", "TEXT")
+    add_column_if_missing(db, "topic_links", "version", "INTEGER")
+    add_column_if_missing(db, "topic_links", "title", "TEXT")
+    add_column_if_missing(db, "quizzes", "user_id", "TEXT")
+    db.commit()
+    return db
+
+
+def get_note(note_id):
+    """Fetch one saved set of revision notes, only if it belongs to this visitor."""
+    if not note_id:
+        return None
+    db = get_db()
+    note = db.execute(
+        "SELECT * FROM notes WHERE id = ? AND user_id = ?", (note_id, current_user())
+    ).fetchone()
+    db.close()
+    return note
+
+
+# ---------------------------------------------------------------- topics
+
+def get_topic_list(revision_html):
+    """Find every 'Topic: ...' heading in the notes and return the names."""
+    found = re.findall(
+        r"<h2[^>]*>\s*Topic:\s*(.*?)\s*</h2>", revision_html, re.IGNORECASE | re.DOTALL
+    )
+    topics = []
+    for raw in found:
+        # Remove any tags like <strong> and turn &amp; back into &
+        name = html.unescape(re.sub(r"<[^>]+>", "", raw)).strip(" *")
+        if name and name not in topics:
+            topics.append(name)
+    return topics
+
+
+def notes_as_text(revision_html):
+    """The revision notes as plain text (shorter than the original upload)."""
+    return html.unescape(re.sub(r"<[^>]+>", " ", revision_html))
+
+
+def name_topics(topics, fallback):
+    """Build a short label for history, e.g. 'CSV Files, SQL Joins +2 more'."""
+    if not topics:
+        return fallback
+    label = ", ".join(topics[:3])
+    if len(topics) > 3:
+        label += f" +{len(topics) - 3} more"
+    return label
+
+
+def match_topic(name, topics):
+    """Line the AI's topic tag up with the real topic names, ignoring case."""
+    name = name.strip(" *")
+    for topic in topics:
+        if topic.lower() == name.lower():
+            return topic
+    return name
+
+
+def topic_breakdown(results):
+    """Score each topic in one quiz, weakest first."""
+    stats = {}
+    for r in results:
+        if not r.get("topic"):
+            continue
+        s = stats.setdefault(r["topic"], {"topic": r["topic"], "correct": 0, "total": 0})
+        s["total"] += 1
+        if r["is_correct"]:
+            s["correct"] += 1
+
+    rows = list(stats.values())
+    for s in rows:
+        s["percentage"] = round(s["correct"] / s["total"] * 100)
+        s["weak"] = s["percentage"] < WEAK_THRESHOLD
+    rows.sort(key=lambda s: (s["percentage"], s["topic"]))
+    return rows
+
+
+def get_topic_progress():
+    """Every topic this visitor has been quizzed on, across all quizzes."""
+    db = get_db()
+    rows = db.execute(
+        "SELECT qr.topic AS topic, "
+        "SUM(qr.is_correct) AS correct, "
+        "COUNT(*) AS total, "
+        "MAX(qa.note_id) AS note_id "
+        "FROM question_results qr "
+        "JOIN quiz_attempts qa ON qa.id = qr.attempt_id "
+        "WHERE qa.user_id = ? AND qr.topic IS NOT NULL AND qr.topic != '' "
+        "GROUP BY qr.topic",
+        (current_user(),),
+    ).fetchall()
+    db.close()
+
+    progress = []
+    for row in rows:
+        percentage = round(row["correct"] / row["total"] * 100)
+        progress.append({
+            "topic": row["topic"],
+            "correct": row["correct"],
+            "total": row["total"],
+            "percentage": percentage,
+            "note_id": row["note_id"],
+            "weak": row["total"] >= MIN_ANSWERS and percentage < WEAK_THRESHOLD,
+            "needs_more": row["total"] < MIN_ANSWERS,
+        })
+    # Weak topics first, then the rest from lowest score to highest
+    progress.sort(key=lambda t: (not t["weak"], t["percentage"], t["topic"]))
+    return progress
+
+
+# ---------------------------------------------------------------- AI calls
+
+def retry_wait(response):
+    """How many seconds the AI service asked us to wait, if it said."""
+    header = response.headers.get("retry-after")
+    if header:
+        try:
+            return float(header)
+        except ValueError:
+            pass
+    match = re.search(r"try again in (?:(\d+)m)?([\d.]+)s", response.text)
+    if match:
+        return int(match.group(1) or 0) * 60 + float(match.group(2))
+    return None
+
+
+def call_ai(system, user, max_tokens, model=MODEL, reasoning="low", retries=1):
+    """Send one request to the AI and return its reply text.
+
+    If the free limit is hit and the wait is short, wait and try once more.
+    """
+    payload = {
+        "model": model,
+        "messages": [
+            {"role": "system", "content": system},
+            {"role": "user", "content": user},
+        ],
+        "max_tokens": max_tokens,
+    }
+    if model.startswith("openai/gpt-oss") and reasoning:
+        payload["reasoning_effort"] = reasoning  # less "thinking" = fewer tokens used
+    headers = {"Authorization": f"Bearer {API_KEY}"}
+
+    for attempt in range(retries + 1):
+        response = requests.post(API_URL, headers=headers, json=payload, timeout=60)
+        if response.status_code == 429 and attempt < retries:
+            wait = retry_wait(response)
+            if wait is not None and wait <= 30:
+                time.sleep(wait + 0.5)
+                continue
+        if response.status_code in (413, 429):
+            if "per day" in response.text:
+                raise AIBusyError(
+                    "Today's free AI allowance has been used up. "
+                    "It resets within 24 hours. Your saved notes and history still work."
+                )
+            raise AIBusyError("The free AI is busy right now. Wait about a minute, then try again.")
+        response.raise_for_status()
+        return response.json()["choices"][0]["message"].get("content") or ""
     return ""
+
+
+def call_helper(system, user, max_tokens):
+    """Small jobs (tips, links) use the helper model, so they don't eat the main model's limit."""
+    try:
+        return call_ai(system, user, max_tokens, model=HELPER_MODEL, retries=0)
+    except Exception:
+        return call_ai(system, user, max_tokens, model=MODEL, retries=0)
+
+
+def friendly_error(err):
+    """Turn any error into a sentence that is safe to show."""
+    if isinstance(err, AIBusyError):
+        return str(err)
+    if isinstance(err, requests.exceptions.HTTPError):
+        return f"The AI service had a problem (error {err.response.status_code}). Please try again."
+    if isinstance(err, requests.exceptions.RequestException):
+        return "Couldn't reach the AI service. Check your internet connection and try again."
+    return f"Something went wrong: {err}"
 
 
 def get_revision_material(text):
@@ -78,76 +504,61 @@ def get_revision_material(text):
         "with one ## Topic heading.\n\n"
         "Here are the notes:\n\n"
     )
-
-    payload = {
-        "model": MODEL,
-        "messages": [
-            {
-                "role": "system",
-                "content": (
-                    "You are a revision assistant. You write short, simple notes "
-                    "that are easy to read. You never pad your answers."
-                ),
-            },
-            {
-                "role": "user",
-                "content": instructions + text[:MAX_CHARS],
-            },
-        ],
-        "max_tokens": 4000,
-    }
-    headers = {"Authorization": f"Bearer {API_KEY}"}
-
-    response = requests.post(API_URL, headers=headers, json=payload, timeout=60)
-    response.raise_for_status()
-    return response.json()["choices"][0]["message"]["content"]
+    system = (
+        "You are a revision assistant. You write short, simple notes "
+        "that are easy to read. You never pad your answers."
+    )
+    return call_ai(system, instructions + text[:MAX_CHARS], 3000)
 
 
-def get_quiz_questions(text):
+def get_quiz_questions(text, topics, num_questions, difficulty):
+    """Send the notes to the AI and return multiple-choice questions."""
+    if topics:
+        topic_rule = (
+            "- The notes cover these topics: " + "; ".join(topics) + ". "
+            "Spread the questions across the topics.\n"
+            "- After the explanation, write TOPIC: followed by the one topic "
+            "name from that list that the question tests, copied exactly.\n"
+        )
+    else:
+        topic_rule = (
+            "- After the explanation, write TOPIC: followed by a short name "
+            "(two to four words) for what the question tests.\n"
+        )
+
     instructions = (
         "You are a quiz maker. Read the notes below and create "
-        "exactly 5 multiple-choice questions to test the reader.\n\n"
+        f"exactly {num_questions} multiple-choice questions to test the reader.\n\n"
+        f"Difficulty: {DIFFICULTY_RULES[difficulty]}\n\n"
         "Rules:\n"
-        "- Each question should test understanding, not just memory.\n"
         "- Write four options labelled A, B, C and D.\n"
         "- Only one option should be correct.\n"
         "- Keep the language simple.\n"
         "- After the answer, write a one to two sentence explanation "
-        "of why the correct answer is right.\n\n"
-        "You must reply using EXACTLY this format for every question, "
-        "with no extra text before or after:\n\n"
+        "of why the correct answer is right.\n"
+        + topic_rule +
+        "\nYou must reply using EXACTLY this format for every question, "
+        "numbered Q1, Q2 and so on, with no extra text before or after:\n\n"
         "Q1: What is the question?\n"
         "A) First option\n"
         "B) Second option\n"
         "C) Third option\n"
         "D) Fourth option\n"
         "ANSWER: B\n"
-        "EXPLANATION: This is correct because...\n\n"
+        "EXPLANATION: This is correct because...\n"
+        "TOPIC: Name of the topic\n\n"
         "Here are the notes:\n\n"
     )
-
-    payload = {
-        "model": MODEL,
-        "messages": [
-            {
-                "role": "system",
-                "content": "You write short, clear quiz questions. Follow the format exactly.",
-            },
-            {
-                "role": "user",
-                "content": instructions + text[:MAX_CHARS],
-            },
-        ],
-        "max_tokens": 2000,
-    }
-    headers = {"Authorization": f"Bearer {API_KEY}"}
-
-    response = requests.post(API_URL, headers=headers, json=payload, timeout=60)
-    response.raise_for_status()
-    return response.json()["choices"][0]["message"]["content"]
+    system = "You write short, clear quiz questions. Follow the format exactly."
+    # Room for each question, kept small enough to fit the free per-minute limit
+    return call_ai(system, instructions + text[:MAX_CHARS], 600 + 170 * num_questions)
 
 
-def parse_quiz(raw_text):
+QUESTION_LINE = re.compile(r"^\**\s*Q(\d+)\s*[:.)]\s*\**\s*(.+)$", re.IGNORECASE)
+OPTION_LINE = re.compile(r"^\**\s*([A-D])\s*\)\s*(.+)$")
+
+
+def parse_quiz(raw_text, topics, limit=None):
     """Turn the AI's quiz text into a list of question dictionaries."""
     questions = []
     current = None
@@ -157,29 +568,569 @@ def parse_quiz(raw_text):
         if not line:
             continue
 
-        if line.upper().startswith(("Q1:", "Q2:", "Q3:", "Q4:", "Q5:")):
+        question = QUESTION_LINE.match(line)
+        option = OPTION_LINE.match(line)
+        if question:
             if current:
                 questions.append(current)
-            current = {"question": line[3:].strip(), "options": [], "answer": "", "explanation": ""}
-
-        elif current and line[:2] in ("A)", "B)", "C)", "D)"):
-            current["options"].append(line)
-
-        elif current and line.upper().startswith("ANSWER:"):
-            current["answer"] = line.split(":")[1].strip().upper()
-
-        elif current and line.upper().startswith("EXPLANATION:"):
-            current["explanation"] = line.split(":", 1)[1].strip()
+            current = {
+                "question": question.group(2).strip(" *"),
+                "options": [],
+                "answer": "",
+                "explanation": "",
+                "topic": "",
+            }
+        elif current and option:
+            current["options"].append(f"{option.group(1)}) {option.group(2).strip(' *')}")
+        elif current and line.upper().lstrip("* ").startswith("ANSWER:"):
+            letter = re.search(r"\b([A-D])\b", line.split(":", 1)[1].upper())
+            current["answer"] = letter.group(1) if letter else ""
+        elif current and line.upper().lstrip("* ").startswith("EXPLANATION:"):
+            current["explanation"] = line.split(":", 1)[1].strip(" *")
+        elif current and line.upper().lstrip("* ").startswith("TOPIC:"):
+            current["topic"] = match_topic(line.split(":", 1)[1], topics)
 
     if current:
         questions.append(current)
 
-    return questions
+    # Keep only complete questions whose answer is one of the options
+    valid = [
+        q for q in questions
+        if q["question"] and len(q["options"]) >= 2
+        and q["answer"] in [o[0] for o in q["options"]]
+    ]
+    return valid[:limit] if limit else valid
 
+
+# ---------------------------------------------------------------- quiz settings
+
+def recent_attempts(note_id, count):
+    db = get_db()
+    rows = db.execute(
+        "SELECT score, total, difficulty FROM quiz_attempts "
+        "WHERE note_id = ? AND user_id = ? ORDER BY id DESC LIMIT ?",
+        (note_id, current_user(), count),
+    ).fetchall()
+    db.close()
+    return rows
+
+
+def level_up(note_id):
+    """If the last 3 quizzes on these notes were all perfect at the same level,
+    return (that level, the next level). Otherwise None."""
+    rows = recent_attempts(note_id, LEVEL_UP_STREAK)
+    if len(rows) < LEVEL_UP_STREAK:
+        return None
+    level = rows[0]["difficulty"]
+    same_level = all(r["difficulty"] == level for r in rows)
+    all_perfect = all(r["score"] == r["total"] for r in rows)
+    if same_level and all_perfect and level in NEXT_DIFFICULTY:
+        return level, NEXT_DIFFICULTY[level]
+    return None
+
+
+def quiz_setup_for(note_id):
+    """Settings for the quiz setup popup: last choices, plus any suggested level."""
+    if not note_id:
+        return None
+    db = get_db()
+    last = db.execute(
+        "SELECT num_questions, difficulty FROM quizzes "
+        "WHERE note_id = ? AND user_id = ? ORDER BY id DESC LIMIT 1",
+        (note_id, current_user()),
+    ).fetchone()
+    db.close()
+    up = level_up(note_id)
+    return {
+        "note_id": note_id,
+        "count": last["num_questions"] if last else 5,
+        "difficulty": last["difficulty"] if last else "medium",
+        "suggested": up[1] if up else None,
+    }
+
+
+# ---------------------------------------------------------------- website links
+
+def on_site(url, site_id):
+    """True if a web address really points at the approved site."""
+    try:
+        parts = urlparse(url)
+    except ValueError:
+        return False
+    site = SITES[site_id]
+    host = (parts.hostname or "").lower()
+    if parts.scheme != "https" or not host:
+        return False
+    if not any(host == h or host.endswith("." + h) for h in site["hosts"]):
+        return False
+    return not site.get("path") or parts.path.startswith(site["path"])
+
+
+STOP_WORDS = {
+    "about", "and", "for", "from", "into", "the", "with", "what", "how", "why", "when",
+    "overview", "introduction", "intro", "basics", "topic", "topics", "real", "world",
+    "impact", "using", "your", "revision", "notes", "part", "key", "ideas",
+}
+
+
+def topic_keywords(*texts):
+    """Important words from a topic name, used to check a page is really about it."""
+    words = set()
+    for text in texts:
+        for word in re.findall(r"[a-zA-Z]{3,}", text or ""):
+            if len(word) == 3 and not word.isupper():
+                continue  # keep short words only if they are acronyms like CSV or DNA
+            if word.lower() not in STOP_WORDS:
+                words.add(word.lower()[:5])  # first 5 letters, so 'joins' matches 'join'
+    return words
+
+
+def page_title(page_html):
+    """The text inside a page's <title> tag, in lower case."""
+    match = re.search(r"<title[^>]*>(.*?)</title>", page_html, re.IGNORECASE | re.DOTALL)
+    return html.unescape(match.group(1)).strip().lower() if match else ""
+
+
+def check_page(url, site_id, keywords=None, known_title=""):
+    """Visit a page. Return its final address if it is a working page on the trusted site
+    that is about the topic, otherwise None.
+    known_title is the title the search engine saw, used when the page's own title is no help."""
+    if not url or not on_site(url, site_id):
+        return None
+    try:
+        with requests.get(url, headers=CHECK_HEADERS, timeout=6,
+                          allow_redirects=True, stream=True) as response:
+            final_url = response.url
+            if response.status_code != 200 or not on_site(final_url, site_id):
+                return None  # missing page, or it redirected somewhere else
+            start = response.raw.read(40000, decode_content=True).decode("utf-8", "ignore")
+    except (requests.RequestException, ValueError):
+        return None
+    title = page_title(start)
+    if re.search(r"not found|404|error|oops|no longer available", title):
+        return None  # some sites show "Page not found" with a normal status
+    if SITES[site_id].get("spa"):
+        title = ""  # every page downloads with the same title, so only the search title counts
+    if keywords and not any(k in title or k in known_title.lower() for k in keywords):
+        return None  # not about this topic
+    return final_url
+
+
+def site_for(url, level):
+    """Which trusted website (for this year group) an address belongs to, or None."""
+    for site_id in LEVEL_SITES.get(level, DEFAULT_SITES):
+        if on_site(url, site_id):
+            return site_id
+    return None
+
+
+def is_topic_page(url):
+    """Skip front pages and search pages. We only want pages about one topic."""
+    parts = urlparse(url)
+    path = parts.path.rstrip("/").lower()
+    if not path:
+        return False
+    if "/search" in path or re.search(r"(^|&)(q|s|query|term|search)=", parts.query.lower()):
+        return False
+    return True
+
+
+def web_search(query, domains, max_results=10):
+    """Search the web, but only inside the given trusted domains. Returns real pages
+    as a list of {"title", "url", "content"}. Returns [] if search isn't set up or fails."""
+    if not SEARCH_KEY or not domains:
+        return []
+    try:
+        response = requests.post(
+            SEARCH_URL,
+            headers={"Authorization": f"Bearer {SEARCH_KEY}"},
+            json={
+                "query": query,
+                "search_depth": "basic",  # 1 credit per search
+                "max_results": max_results,
+                "include_domains": domains,
+                "include_answer": False,
+                "include_raw_content": False,
+            },
+            timeout=20,
+        )
+        if response.status_code != 200:
+            print(f"Web search failed ({response.status_code}): {response.text[:200]}")
+            return []
+        return [r for r in response.json().get("results", []) if r.get("url")]
+    except (requests.RequestException, ValueError) as err:
+        print(f"Web search failed: {err}")
+        return []
+
+
+VIDEO_ID = re.compile(r"(?:youtube\.com/watch\?(?:[^#]*&)?v=|youtu\.be/)([A-Za-z0-9_-]{11})")
+
+
+def channel_for(author_url, level):
+    """Which trusted channel a video belongs to (for this year group), or None.
+    author_url comes from YouTube itself, e.g. https://www.youtube.com/@Cognitoedu"""
+    path = urlparse(author_url or "").path.strip("/")
+    if path.startswith("@"):
+        handle = path[1:]
+    elif "/" in path:
+        handle = path.split("/", 1)[1]  # older addresses: /c/name or /user/name
+    else:
+        handle = ""
+    handle = handle.lower()
+    if not handle:
+        return None
+    for channel_id, channel in CHANNELS.items():
+        if level and level not in channel["levels"]:
+            continue
+        if handle in channel["handles"]:
+            return channel_id
+    return None
+
+
+def check_video(url, level, keywords=None):
+    """Ask YouTube about a video. Return (address, channel id, title) if it is a real video
+    from a trusted channel and is about the topic, otherwise None."""
+    match = VIDEO_ID.search(url or "")
+    if not match:
+        return None  # not a normal video (channel pages, Shorts and playlists are skipped)
+    watch = f"https://www.youtube.com/watch?v={match.group(1)}"
+    try:
+        response = requests.get(OEMBED_URL, params={"url": watch, "format": "json"},
+                                headers=CHECK_HEADERS, timeout=6)
+        if response.status_code != 200:
+            return None  # deleted, private, or never existed
+        info = response.json()
+    except (requests.RequestException, ValueError):
+        return None
+    channel = channel_for(info.get("author_url"), level)
+    title = info.get("title") or ""
+    if not channel:
+        return None
+    if keywords and not any(k in title.lower() for k in keywords):
+        return None
+    return watch, channel, title
+
+
+def make_search_phrases(topics, level):
+    """Ask the AI for a good web search for each topic (with the school subject in it),
+    plus a wider one to try if the first finds too little."""
+    phrases = {t: (t, t) for t in topics}
+    level_text = LEVELS.get(level, "a general learner")
+    instructions = (
+        f"A learner at this level: {level_text}, is revising these topics:\n"
+        + "\n".join(f"- {t}" for t in topics)
+        + "\n\nFor each topic write:\n"
+        "- SEARCH: a short web search (3 to 7 words) that finds a lesson on exactly this topic. "
+        "Include the school subject, for example: evapotranspiration water cycle geography\n"
+        "- BROADER: a wider search for the bigger topic it belongs to, for example: water cycle geography\n\n"
+        "Reply using EXACTLY this format, one line per topic, with no other text:\n"
+        "TOPIC: topic name copied exactly | SEARCH: search words | BROADER: search words\n"
+    )
+    try:
+        raw = call_helper("You write web searches for revision topics. Follow the format exactly.",
+                          instructions, 1200)
+    except Exception:
+        return phrases  # fall back to searching for the topic name
+    for line in raw.splitlines():
+        parts = [part.strip() for part in line.split("|")]
+        if len(parts) < 2 or not parts[0].upper().startswith("TOPIC:"):
+            continue
+        topic = match_topic(parts[0].split(":", 1)[1], topics)
+        if topic not in phrases:
+            continue
+        found = {}
+        for part in parts[1:]:
+            key, _, value = part.partition(":")
+            if value.strip():
+                found[key.strip().upper()] = value.strip(" *")
+        search = found.get("SEARCH") or topic
+        phrases[topic] = (search, found.get("BROADER") or search)
+    return phrases
+
+
+def search_and_check(topic, phrase, level):
+    """Search trusted websites and YouTube for one topic, then check every result.
+    Returns the links that passed, best first, one per website or channel."""
+    site_ids = LEVEL_SITES.get(level, DEFAULT_SITES)
+    domains = sorted({host for sid in site_ids for host in SITES[sid]["hosts"]})
+    query = f"{phrase} {LEVEL_WORDS.get(level, '')}".strip()
+    results = web_search(query, domains, 10) + web_search(f"{query} video", ["youtube.com"], 15)
+    keywords = topic_keywords(topic, phrase)
+
+    jobs, seen = [], set()
+    for r in results:
+        if r["url"] in seen:
+            continue
+        seen.add(r["url"])
+        if VIDEO_ID.search(r["url"]):
+            jobs.append((r, None))
+        else:
+            site_id = site_for(r["url"], level)
+            if site_id and is_topic_page(r["url"]):
+                jobs.append((r, site_id))
+
+    def run(job):
+        r, site_id = job
+        if site_id is None:
+            found = check_video(r["url"], level, keywords)
+            if found:
+                url, channel, title = found
+                return {"site_id": "yt:" + channel, "url": url, "kind": "video", "title": title}
+            return None
+        url = check_page(r["url"], site_id, keywords, r.get("title") or "")
+        if url:
+            return {"site_id": site_id, "url": url, "kind": "page", "title": (r.get("title") or "").strip()}
+        return None
+
+    with ThreadPoolExecutor(max_workers=10) as pool:
+        checked = [link for link in pool.map(run, jobs) if link]
+    links, used = [], set()
+    for link in checked:  # results arrive best first
+        if link["site_id"] not in used:
+            used.add(link["site_id"])
+            links.append(link)
+    return links
+
+
+def link_info(site_id):
+    """Display name and type (explain, video or practice) for a saved link."""
+    if site_id.startswith("yt:") and site_id[3:] in CHANNELS:
+        return CHANNELS[site_id[3:]]["name"], "video"
+    if site_id in SITES:
+        return SITES[site_id]["name"], SITES[site_id]["type"]
+    return None, None
+
+
+def get_links(note_id, topics, level, allow_ai=True):
+    """Checked links for each topic (the 'pool'), reusing saved ones when we have them.
+    choose_links() then picks which of them to show."""
+    if not note_id or not topics:
+        return {}
+    level_key = level or "none"
+
+    db = get_db()
+    # Links saved under older rules (guessed searches, unchecked pages): drop them.
+    db.execute("DELETE FROM topic_links WHERE url IS NULL OR version IS NULL OR version < ?",
+               (LINKS_VERSION,))
+    db.commit()
+    rows = db.execute(
+        "SELECT topic, site_id, url, kind, title FROM topic_links "
+        "WHERE note_id = ? AND level = ? ORDER BY id",
+        (note_id, level_key),
+    ).fetchall()
+    db.close()
+    saved = {}
+    for row in rows:
+        saved.setdefault(row["topic"], []).append(dict(row))
+
+    missing = [t for t in topics if t not in saved]
+    if missing and allow_ai and SEARCH_KEY:
+        phrases = make_search_phrases(missing, level)
+        with ThreadPoolExecutor(max_workers=5) as pool:
+            found = dict(zip(missing, pool.map(
+                lambda t: search_and_check(t, phrases[t][0], level), missing)))
+
+        # Found too little? Try one wider search (e.g. "water cycle" for "evapotranspiration")
+        thin = [t for t in missing if len(found[t]) < 3 and phrases[t][1].lower() != phrases[t][0].lower()]
+        if thin:
+            with ThreadPoolExecutor(max_workers=5) as pool:
+                extra = dict(zip(thin, pool.map(
+                    lambda t: search_and_check(t, phrases[t][1], level), thin)))
+            for topic in thin:
+                used = {link["site_id"] for link in found[topic]}
+                found[topic] += [link for link in extra[topic] if link["site_id"] not in used]
+
+        db = get_db()
+        for topic in missing:
+            links = found[topic] or [{"site_id": "", "url": "", "kind": "none", "title": ""}]
+            for link in links:  # an empty 'none' row means: searched, nothing passed
+                db.execute(
+                    "INSERT INTO topic_links "
+                    "(note_id, level, topic, site_id, search_term, url, kind, title, version) "
+                    "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                    (note_id, level_key, topic, link["site_id"], phrases[topic][0], link["url"],
+                     link["kind"], link["title"], LINKS_VERSION),
+                )
+            saved[topic] = links
+        db.commit()
+        db.close()
+
+    pools = {}
+    for topic, links in saved.items():
+        for link in links:
+            name, kind_type = link_info(link["site_id"] or "")
+            if name and link["url"]:
+                pools.setdefault(topic, []).append({
+                    "name": name, "url": link["url"], "kind": link["kind"],
+                    "type": kind_type, "title": link.get("title") or "",
+                })
+    return pools
+
+
+def choose_links(pool, weak, style):
+    """Pick which links to show: up to 5 for a weak topic, 2 for a strong one,
+    with the learner's favourite kind of resource first."""
+    quota = QUOTAS[weak][style]
+    order = TYPE_ORDER[style]
+    total = sum(quota.values())
+    chosen = []
+    for kind in order:  # fill each kind up to its quota
+        for link in pool:
+            if len([c for c in chosen if c["type"] == kind]) >= quota.get(kind, 0):
+                break
+            if link["type"] == kind and link not in chosen:
+                chosen.append(link)
+    for link in pool:  # still short? top up with anything else that passed
+        if len(chosen) >= total:
+            break
+        if link not in chosen:
+            chosen.append(link)
+    chosen.sort(key=lambda l: order.index(l["type"]))
+    return chosen[:total]
+
+
+# ---------------------------------------------------------------- tips
+
+def make_tips(results):
+    """Ask the AI for one short tip per topic the learner got wrong."""
+    wrong_by_topic = {}
+    for r in results:
+        if r["is_correct"] or not r.get("topic"):
+            continue
+        options = {o[0]: o for o in r["options"]}
+        wrong_by_topic.setdefault(r["topic"], []).append(
+            f"Question: {r['question']}\n"
+            f"They answered: {options.get(r['user_answer'], r['user_answer'])}\n"
+            f"Correct answer: {options.get(r['correct_answer'], r['correct_answer'])}\n"
+            f"Why: {r['explanation']}"
+        )
+    if not wrong_by_topic:
+        return {}
+
+    blocks = "\n\n".join(
+        f"TOPIC: {topic}\n" + "\n\n".join(items) for topic, items in wrong_by_topic.items()
+    )
+    instructions = (
+        "A learner got these quiz questions wrong. For each topic, write one tip "
+        "that helps them avoid the same mistake next time.\n\n"
+        "Rules:\n"
+        "- One or two sentences, under 40 words.\n"
+        "- Speak to the learner as 'you'.\n"
+        "- Use short, everyday words.\n"
+        "- Point out what they mixed up, then the thing to remember.\n\n"
+        "Reply using EXACTLY this format, with no other text:\n\n"
+        "TOPIC: Topic name copied exactly\n"
+        "TIP: The tip\n\n"
+        "Here are the mistakes:\n\n" + blocks
+    )
+    try:
+        raw = call_helper("You are a kind, clear revision coach. Follow the format exactly.", instructions, 800)
+    except Exception:
+        return {}  # tips are a bonus: the score page still works without them
+
+    tips = {}
+    current = None
+    names = list(wrong_by_topic)
+    for line in raw.splitlines():
+        line = line.strip()
+        if line.upper().startswith("TOPIC:"):
+            current = match_topic(line.split(":", 1)[1], names)
+        elif current in wrong_by_topic and line.upper().startswith("TIP:"):
+            tips[current] = line.split(":", 1)[1].strip()
+    return tips
+
+
+def add_topic_details(breakdown, links, tips):
+    """Attach website links and tips to each row of a topic breakdown."""
+    style = current_style()
+    for row in breakdown:
+        row["links"] = choose_links(links.get(row["topic"], []), row["weak"], style)
+        row["tip"] = tips.get(row["topic"], "")
+    return breakdown
+
+
+# ---------------------------------------------------------------- files
+
+def extract_text(file):
+    """Pull plain text out of an uploaded file."""
+    name = file.filename.lower()
+
+    if name.endswith(".txt"):
+        return file.read().decode("utf-8", errors="ignore")
+
+    if name.endswith(".docx"):
+        document = docx.Document(file.stream)
+        return "\n".join(paragraph.text for paragraph in document.paragraphs)
+
+    if name.endswith(".pptx"):
+        presentation = Presentation(file.stream)
+        lines = []
+        for number, slide in enumerate(presentation.slides, start=1):
+            lines.append(f"--- Slide {number} ---")
+            for shape in slide.shapes:
+                if shape.has_text_frame:
+                    for paragraph in shape.text_frame.paragraphs:
+                        lines.append(paragraph.text)
+        return "\n".join(lines)
+
+    if name.endswith(".pdf"):
+        with pdfplumber.open(file.stream) as pdf:
+            pages = [page.extract_text() or "" for page in pdf.pages]
+        return "\n".join(pages)
+
+    return ""
+
+
+# ---------------------------------------------------------------- pages
 
 @app.route("/")
 def index():
     return render_template("index.html")
+
+
+@app.route("/progress")
+def progress_page():
+    progress = get_topic_progress()
+    level = session.get("level")
+    style = current_style()
+
+    # Links here come only from saved picks, so this page never calls the AI
+    by_note = {}
+    for t in progress:
+        if t["note_id"]:
+            by_note.setdefault(t["note_id"], []).append(t["topic"])
+    pools = {}
+    for note_id, topic_names in by_note.items():
+        for topic, pool in get_links(note_id, topic_names, level, allow_ai=False).items():
+            pools[(note_id, topic)] = pool
+    for t in progress:
+        t["links"] = choose_links(pools.get((t["note_id"], t["topic"]), []), t["weak"], style)
+
+    answered = sum(t["total"] for t in progress)
+    summary = {
+        "topics": len(progress),
+        "weak": sum(1 for t in progress if t["weak"]),
+        "percentage": round(sum(t["correct"] for t in progress) / answered * 100) if answered else 0,
+    }
+    return render_template("progress.html", progress=progress, summary=summary)
+
+
+@app.route("/settings", methods=["POST"])
+def save_settings():
+    level = request.form.get("level", "")
+    style = request.form.get("style", "")
+    session.permanent = True  # keep them after the browser closes
+    if level in LEVELS:
+        session["level"] = level
+    if style in STYLES:
+        session["style"] = style
+    return redirect("/?saved=1")
+
+
+@app.route("/set-level", methods=["POST"])
+def set_level():
+    """Old address for the year-group form, kept so old pages still work."""
+    return save_settings()
 
 
 @app.route("/revise", methods=["POST"])
@@ -193,10 +1144,13 @@ def revise():
 
         if pasted_text:
             text = pasted_text
+            fallback_name = "Pasted Notes"
         elif uploaded_file and uploaded_file.filename != "":
             text = extract_text(uploaded_file)
+            fallback_name = uploaded_file.filename
         else:
             text = ""
+            fallback_name = ""
 
         if not text.strip():
             return render_template(
@@ -204,31 +1158,71 @@ def revise():
                 error="No text found. Please upload a file or paste some notes.",
             )
 
-        session["notes"] = text[:MAX_CHARS]
+        text = text[:MAX_CHARS]
         revision = get_revision_material(text)
+        if not revision.strip():
+            return render_template("result.html", error="The AI sent back an empty answer. Please try again.")
         revision_html = markdown.markdown(revision, extensions=["tables"])
-        return render_template("result.html", revision_html=revision_html, notes=text[:MAX_CHARS])
+        topic = name_topics(get_topic_list(revision_html), fallback_name)
 
-    except requests.exceptions.HTTPError as err:
-        error = f"AI service error {err.response.status_code}: {err.response.text}"
+        db = get_db()
+        cursor = db.execute(
+            "INSERT INTO notes (topic, original_text, revision_html, created_at, user_id) "
+            "VALUES (?, ?, ?, ?, ?)",
+            (topic, text, revision_html, datetime.now().isoformat(), current_user()),
+        )
+        note_id = cursor.lastrowid
+        db.commit()
+        db.close()
+
+        return render_template(
+            "result.html",
+            revision_html=revision_html,
+            note_id=note_id,
+            topic=topic,
+            setup=quiz_setup_for(note_id),
+        )
+
     except Exception as err:
-        error = f"Something went wrong: {err}"
+        return render_template("result.html", error=friendly_error(err))
 
-    return render_template("result.html", error=error)
+
+@app.route("/notes/<int:note_id>")
+def view_notes(note_id):
+    note = get_note(note_id)
+    if not note:
+        return render_template("result.html", error="Notes not found.")
+
+    return render_template(
+        "result.html",
+        revision_html=note["revision_html"],
+        note_id=note["id"],
+        topic=note["topic"],
+        setup=quiz_setup_for(note["id"]),
+    )
 
 
 @app.route("/quiz", methods=["POST"])
 def quiz():
-    notes = request.form.get("notes", "")
-    if not notes:
+    note = get_note(request.form.get("note_id", type=int))
+    if not note:
         return render_template(
             "result.html",
             error="No notes found. Please upload a file first.",
         )
 
+    num_questions = request.form.get("num_questions", type=int)
+    if num_questions not in QUESTION_COUNTS:
+        num_questions = 5
+    difficulty = request.form.get("difficulty", "medium")
+    if difficulty not in DIFFICULTIES:
+        difficulty = "medium"
+
     try:
-        raw = get_quiz_questions(notes)
-        questions = parse_quiz(raw)
+        topics = get_topic_list(note["revision_html"])
+        source = notes_as_text(note["revision_html"]).strip() or note["original_text"]
+        raw = get_quiz_questions(source, topics, num_questions, difficulty)
+        questions = parse_quiz(raw, topics, limit=num_questions)
 
         if not questions:
             return render_template(
@@ -236,29 +1230,86 @@ def quiz():
                 error="Could not generate questions. Please try again.",
             )
 
-        session["questions"] = questions
-        return render_template("quiz.html", questions=questions)
+        db = get_db()
+        cursor = db.execute(
+            "INSERT INTO quizzes (note_id, num_questions, difficulty, questions_json, created_at, user_id) "
+            "VALUES (?, ?, ?, ?, ?, ?)",
+            (note["id"], num_questions, difficulty, json.dumps(questions),
+             datetime.now().isoformat(), current_user()),
+        )
+        quiz_id = cursor.lastrowid
+        db.commit()
+        db.close()
+        # Send the browser to the quiz's own address. Going Back later lands there,
+        # never on this form, so it can't make a new quiz by accident.
+        return redirect(f"/quiz/{quiz_id}", code=303)
 
-    except requests.exceptions.HTTPError as err:
-        error = f"AI service error {err.response.status_code}: {err.response.text}"
     except Exception as err:
-        error = f"Something went wrong: {err}"
+        return render_template("result.html", error=friendly_error(err))
 
-    return render_template("result.html", error=error)
+
+@app.route("/quiz/<int:quiz_id>")
+def show_quiz(quiz_id):
+    db = get_db()
+    quiz_row = db.execute(
+        "SELECT * FROM quizzes WHERE id = ? AND user_id = ?", (quiz_id, current_user())
+    ).fetchone()
+    attempt = db.execute(
+        "SELECT id FROM quiz_attempts WHERE quiz_id = ? AND user_id = ?", (quiz_id, current_user())
+    ).fetchone()
+    db.close()
+    if not quiz_row:
+        return render_template("result.html", error="Quiz not found. Please start a new one.")
+
+    if quiz_row["submitted"]:
+        # Already handed in: answers are locked, show the result instead
+        if attempt:
+            return redirect(f"/history/{attempt['id']}?locked=1")
+        return render_template("marking.html")  # still being marked, the page refreshes itself
+
+    note = get_note(quiz_row["note_id"])
+    response = make_response(render_template(
+        "quiz.html",
+        questions=json.loads(quiz_row["questions_json"]),
+        topic=note["topic"] if note else "General",
+        quiz_id=quiz_id,
+        difficulty_label=DIFFICULTIES.get(quiz_row["difficulty"], ""),
+    ))
+    # Don't let the browser keep a copy: pressing Back asks us again, and we send the result
+    response.headers["Cache-Control"] = "no-store"
+    return response
 
 
 @app.route("/submit-quiz", methods=["POST"])
 def submit_quiz():
-    questions = session.get("questions", [])
-    if not questions:
-        return render_template(
-            "result.html",
-            error="No quiz found. Please start again.",
-        )
+    quiz_id = request.form.get("quiz_id", type=int)
+
+    db = get_db()
+    # Mark the quiz as submitted in one step, so a refresh or double click can't save it twice
+    claimed = db.execute(
+        "UPDATE quizzes SET submitted = 1 WHERE id = ? AND user_id = ? AND submitted = 0",
+        (quiz_id, current_user()),
+    ).rowcount
+    quiz_row = db.execute(
+        "SELECT * FROM quizzes WHERE id = ? AND user_id = ?", (quiz_id, current_user())
+    ).fetchone()
+    db.commit()
+    db.close()
+
+    if not quiz_row:
+        return render_template("result.html", error="No quiz found. Please start again.")
+    if not claimed:
+        # Sent a second time (Back, refresh, double click): keep the first answers
+        return redirect(f"/quiz/{quiz_id}", code=303)
+
+    questions = json.loads(quiz_row["questions_json"])
+    note = get_note(quiz_row["note_id"])
+    note_id = note["id"] if note else None
+    topic = note["topic"] if note else "General"
+    difficulty = quiz_row["difficulty"]
 
     score = 0
     results = []
-
     for i, q in enumerate(questions):
         user_answer = request.form.get(f"q{i}", "").strip().upper()
         correct = q["answer"]
@@ -272,15 +1323,118 @@ def submit_quiz():
             "correct_answer": correct,
             "is_correct": is_correct,
             "explanation": q.get("explanation", ""),
+            "topic": q.get("topic", ""),
         })
+    total = len(questions)
 
+    db = get_db()
+    cursor = db.execute(
+        "INSERT INTO quiz_attempts "
+        "(topic, score, total, percentage, taken_at, note_id, user_id, difficulty, quiz_id) "
+        "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        (topic, score, total, round(score / total * 100, 1), datetime.now().isoformat(),
+         note_id, current_user(), difficulty, quiz_id),
+    )
+    attempt_id = cursor.lastrowid
+    for r in results:
+        db.execute(
+            "INSERT INTO question_results "
+            "(attempt_id, question, user_answer, correct_answer, is_correct, options, explanation, topic) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+            (attempt_id, r["question"], r["user_answer"], r["correct_answer"],
+             int(r["is_correct"]), "\n".join(r["options"]), r["explanation"], r["topic"]),
+        )
+    db.commit()
+    db.close()
+
+    # The attempt is saved, so now the extras: tips and website links.
+    breakdown = topic_breakdown(results)
+    tips = make_tips(results)
+    if tips:
+        db = get_db()
+        for tip_topic, tip in tips.items():
+            db.execute(
+                "INSERT INTO attempt_tips (attempt_id, topic, tip) VALUES (?, ?, ?)",
+                (attempt_id, tip_topic, tip),
+            )
+        db.commit()
+        db.close()
+    links = get_links(note_id, [row["topic"] for row in breakdown], session.get("level"))
+
+    up = level_up(note_id) if note_id else None
     return render_template(
         "score.html",
         score=score,
-        total=len(questions),
+        total=total,
         results=results,
+        note_id=note_id,
+        difficulty_label=DIFFICULTIES.get(difficulty, ""),
+        breakdown=add_topic_details(breakdown, links, tips),
+        level_up=(DIFFICULTIES[up[0]], DIFFICULTIES[up[1]]) if up else None,
+        setup=quiz_setup_for(note_id),
+    )
+
+
+@app.route("/history")
+def history():
+    db = get_db()
+    attempts = db.execute(
+        "SELECT * FROM quiz_attempts WHERE user_id = ? ORDER BY taken_at DESC",
+        (current_user(),),
+    ).fetchall()
+    db.close()
+    return render_template("history.html", attempts=attempts, difficulties=DIFFICULTIES)
+
+
+@app.route("/history/<int:attempt_id>")
+def history_detail(attempt_id):
+    db = get_db()
+    attempt = db.execute(
+        "SELECT * FROM quiz_attempts WHERE id = ? AND user_id = ?",
+        (attempt_id, current_user()),
+    ).fetchone()
+    if not attempt:
+        db.close()
+        return render_template("result.html", error="Attempt not found.")
+    rows = db.execute(
+        "SELECT * FROM question_results WHERE attempt_id = ? ORDER BY id", (attempt_id,)
+    ).fetchall()
+    tip_rows = db.execute(
+        "SELECT topic, tip FROM attempt_tips WHERE attempt_id = ?", (attempt_id,)
+    ).fetchall()
+    db.close()
+
+    results = []
+    for row in rows:
+        results.append({
+            "question": row["question"],
+            "options": row["options"].split("\n") if row["options"] else [],
+            "user_answer": row["user_answer"],
+            "correct_answer": row["correct_answer"],
+            "is_correct": bool(row["is_correct"]),
+            "explanation": row["explanation"] or "",
+            "topic": row["topic"] or "",
+        })
+    tips = {row["topic"]: row["tip"] for row in tip_rows}
+
+    note = get_note(attempt["note_id"])
+    note_id = note["id"] if note else None
+    breakdown = topic_breakdown(results)
+    links = get_links(note_id, [row["topic"] for row in breakdown], session.get("level"))
+
+    return render_template(
+        "history_detail.html",
+        attempt=attempt,
+        results=results,
+        note_id=note_id,
+        difficulty_label=DIFFICULTIES.get(attempt["difficulty"] or "", ""),
+        breakdown=add_topic_details(breakdown, links, tips),
+        setup=quiz_setup_for(note_id),
+        locked=bool(request.args.get("locked")),
     )
 
 
 if __name__ == "__main__":
+    if not SEARCH_KEY:
+        print("Note: TAVILY_API_KEY is not in .env, so no revision websites or videos will be shown.")
     app.run(debug=True)

@@ -1,93 +1,45 @@
-<!DOCTYPE html>
-<html lang="en">
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Your Revision Material</title>
-    <style>
-        body {
-            font-family: sans-serif;
-            max-width: 800px;
-            margin: 40px auto;
-            padding: 0 20px;
-            line-height: 1.6;
-        }
-        .revision-output {
-            background: #f8fafc;
-            border: 1px solid #e2e8f0;
-            border-radius: 8px;
-            padding: 24px 32px;
-        }
-        .revision-output:focus {
-            outline: 2px solid #2563eb;
-            outline-offset: 4px;
-        }
-        .revision-output h2 {
-            margin-top: 0;
-            font-size: 1.4em;
-        }
-        .revision-output h3 {
-            margin-top: 1.4em;
-            font-size: 1.15em;
-            color: #1e293b;
-        }
-        .revision-output ul {
-            padding-left: 22px;
-        }
-        .revision-output li {
-            margin-bottom: 4px;
-        }
-        .revision-output table {
-            border-collapse: collapse;
-            width: 100%;
-            margin-top: 12px;
-        }
-        .revision-output th, .revision-output td {
-            border: 1px solid #cbd5e1;
-            padding: 8px 10px;
-            text-align: left;
-            vertical-align: top;
-        }
-        .revision-output th {
-            background: #eef2f7;
-        }
-        .edit-hint {
-            font-size: 0.85em;
-            color: #64748b;
-            margin-bottom: 8px;
-        }
-        .error-box {
-            background: #fef2f2;
-            border: 1px solid #fca5a5;
-            border-radius: 8px;
-            padding: 24px;
-            color: #b91c1c;
-        }
-        a {
-            display: inline-block;
-            margin-top: 20px;
-            color: #2563eb;
-        }
-    </style>
-</head>
-<body>
-    <h1>Your Revision Material</h1>
+{% extends "base.html" %}
+{% import "_quiz_setup.html" as qs with context %}
 
-    {% if error %}
-        <div class="error-box">
-            <strong>Something went wrong:</strong><br>
-            {{ error }}
+{% block title %}{% if error %}Something went wrong{% else %}{{ topic }}{% endif %} - Recall Rush{% endblock %}
+
+{% block content %}
+{% if error %}
+    <h1>That didn't work</h1>
+    <div class="error-box">{{ error }}</div>
+    <div class="actions">
+        <a class="btn" href="/">Back to home</a>
+        <a class="btn btn-secondary" href="/history">Quiz history</a>
+    </div>
+{% else %}
+    <div class="page-head">
+        <div>
+            <h1>Your revision notes</h1>
+            <p class="page-sub">{{ topic }}</p>
         </div>
-    {% elif revision_html %}
-        <p class="edit-hint">Click inside the box below to edit it or add your own notes.</p>
-        <div class="revision-output" contenteditable="true">{{ revision_html | safe }}</div>
-    {% endif %}
-{% if revision_html %}
-<form method="POST" action="/quiz">
-    <input type="hidden" name="notes" value="{{ notes }}">
-    <button type="submit" style="margin-bottom:12px;padding:10px 24px;background:#0f6e56;color:#fff;border:none;border-radius:6px;font-size:16px;cursor:pointer;font-weight:bold;">Test me on this</button>
-</form>
+    </div>
+    <p class="hint">Click inside the notes to edit them or add your own. (Edits aren't saved yet.)</p>
+
+    <div class="card notes-box" contenteditable="true">{{ revision_html | safe }}</div>
+
+    <div class="actions">
+        {{ qs.quiz_setup(setup, "Test me on this") }}
+        <a class="btn btn-secondary" href="/">Add more notes</a>
+    </div>
 {% endif %}
-    <a href="/">← Upload another file</a>
-</body>
-</html>
+{% endblock %}
+
+{% block scripts %}
+<script>
+    // Give each topic heading an id, so links like /notes/3#sql-joins jump to it.
+    // Must match the slug filter in app.py.
+    document.querySelectorAll(".notes-box h2").forEach(function (heading) {
+        var name = heading.textContent.replace(/^\s*Topic:\s*/i, "").trim();
+        heading.id = name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
+    });
+    if (location.hash) {
+        var target = document.getElementById(location.hash.slice(1));
+        if (target) target.scrollIntoView();
+    }
+</script>
+{% endblock %}

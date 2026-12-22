@@ -1,0 +1,34 @@
+{% extends "base.html" %}
+
+{% block title %}Quiz history - Recall Rush{% endblock %}
+
+{% block content %}
+<div class="page-head">
+    <div>
+        <h1>Quiz history</h1>
+        <p class="page-sub">Open any quiz to see your answers, tips and revision links.</p>
+    </div>
+</div>
+
+{% if attempts %}
+    {% for a in attempts %}
+    <a class="attempt-link" href="/history/{{ a['id'] }}">
+        <div class="card attempt">
+            <div class="attempt-info">
+                <h3>{{ a["topic"] }}</h3>
+                <p>{{ a["taken_at"][:16].replace("T", " at ") }}{% if a["difficulty"] %} · {{ difficulties[a["difficulty"]] }}{% endif %}</p>
+            </div>
+            <div class="attempt-score">{{ a["score"] }}/{{ a["total"] }}</div>
+        </div>
+    </a>
+    {% endfor %}
+{% else %}
+    <section class="card">
+        <p class="empty">No quizzes yet. Add some notes and test yourself!</p>
+    </section>
+{% endif %}
+
+<div class="actions">
+    <a class="btn" href="/">Add notes</a>
+</div>
+{% endblock %}

@@ -1,0 +1,56 @@
+{# The quiz setup popup: pick 5, 10 or 15 questions and a difficulty.
+   Import it "with context" so it can see question_counts and difficulties.
+   Its styles live in base.html. #}
+
+{% macro quiz_setup(setup, label="Test me on this", secondary=False) %}
+{% if setup and setup.note_id %}
+<button type="button" class="btn {{ 'btn-secondary' if secondary }}"
+        onclick="document.getElementById('quiz-setup').showModal()">{{ label }}</button>
+
+<dialog id="quiz-setup" class="quiz-setup" aria-labelledby="quiz-setup-title">
+    <form method="POST" action="/quiz" class="setup-form" id="quiz-setup-form">
+        <input type="hidden" name="note_id" value="{{ setup.note_id }}">
+        <h2 id="quiz-setup-title">Set up your quiz</h2>
+
+        <fieldset>
+            <legend>How many questions?</legend>
+            <div class="choices">
+                {% for n in question_counts %}
+                <label class="choice">
+                    <input type="radio" name="num_questions" value="{{ n }}" {% if n == setup.count %}checked{% endif %}>
+                    <span>{{ n }}</span>
+                </label>
+                {% endfor %}
+            </div>
+        </fieldset>
+
+        <fieldset>
+            <legend>Difficulty</legend>
+            <div class="choices">
+                {% for key, name in difficulties.items() %}
+                <label class="choice">
+                    <input type="radio" name="difficulty" value="{{ key }}" {% if key == setup.difficulty %}checked{% endif %}>
+                    <span>{{ name }}{% if key == setup.suggested %}<em class="suggested">Suggested</em>{% endif %}</span>
+                </label>
+                {% endfor %}
+            </div>
+            <p class="difficulty-help">Easy: facts and definitions. Medium: understanding why. Hard: using the ideas in new examples.</p>
+        </fieldset>
+
+        <div class="actions" style="margin-top: 0;">
+            <button type="submit" class="btn start-quiz">Start quiz</button>
+            <button type="button" class="btn btn-secondary" onclick="this.closest('dialog').close()">Cancel</button>
+        </div>
+    </form>
+</dialog>
+
+<script>
+    // Show that something is happening while the AI writes the quiz
+    document.getElementById("quiz-setup-form").addEventListener("submit", function () {
+        var button = this.querySelector(".start-quiz");
+        button.disabled = true;
+        button.textContent = "Making your quiz...";
+    });
+</script>
+{% endif %}
+{% endmacro %}
