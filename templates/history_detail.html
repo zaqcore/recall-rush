@@ -8,10 +8,8 @@
 {% if locked %}
 <p class="notice">You've already handed this quiz in, so your answers are locked. Here's your result.</p>
 {% endif %}
-<section class="card score-banner">
-    <p class="meta">{{ attempt["topic"] }} · {{ attempt["taken_at"][:16].replace("T", " at ") }}{% if difficulty_label %} · {{ difficulty_label }}{% endif %}</p>
-    <p class="score">{{ attempt["score"] }} / {{ attempt["total"] }}</p>
-</section>
+{{ topics.score_card(attempt["score"], attempt["total"],
+     attempt["topic"] ~ " · " ~ attempt["taken_at"][:16].replace("T", " at ") ~ ((" · " ~ difficulty_label) if difficulty_label else "")) }}
 
 {{ topics.revise_box(breakdown, note_id) }}
 
@@ -32,5 +30,6 @@
     {{ qs.quiz_setup(setup, "Retake quiz", secondary=True) }}
     {% endif %}
     <a class="btn btn-secondary" href="/history">Back to history</a>
+    <a class="btn btn-secondary" href="/">Back to home</a>
 </div>
 {% endblock %}

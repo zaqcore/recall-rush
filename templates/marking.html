@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% import "_ellie.html" as e %}
 
 {% block title %}Marking your answers - Recall Rush{% endblock %}
 
@@ -7,8 +8,11 @@
 {% endblock %}
 
 {% block content %}
-<section class="card">
-    <h1>Marking your answers...</h1>
-    <p class="muted">You've already handed this quiz in, so your answers are locked. Your result will appear here in a moment.</p>
+<section class="card empty-state">
+    {{ e.ellie("mark", 130) }}
+    <div>
+        <h1 style="font-size: 2rem;">Ellie is marking your answers...</h1>
+        <p>You've already handed this quiz in, so your answers are locked. Your result will appear here in a moment.</p>
+    </div>
 </section>
 {% endblock %}

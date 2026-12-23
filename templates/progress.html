@@ -1,5 +1,6 @@
 {% extends "base.html" %}
 {% import "_topics.html" as topics %}
+{% import "_ellie.html" as e %}
 
 {% block title %}Your progress - Recall Rush{% endblock %}
 
@@ -31,7 +32,10 @@
     </div>
     {% endfor %}
     {% else %}
-    <p class="empty">Nothing here yet. Add some notes on the home page, take a quiz, and your score for each topic will appear here.</p>
+    <div class="empty-state">
+        {{ e.ellie("happy", 110) }}
+        <p>Nothing here yet. Add some notes on the home page, take a quiz, and Ellie will remember your score for each topic here.</p>
+    </div>
     {% endif %}
 </section>
 

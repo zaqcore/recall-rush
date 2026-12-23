@@ -1,12 +1,18 @@
 {% extends "base.html" %}
 {% import "_quiz_setup.html" as qs with context %}
+{% import "_ellie.html" as e %}
 
 {% block title %}{% if error %}Something went wrong{% else %}{{ topic }}{% endif %} - Recall Rush{% endblock %}
 
 {% block content %}
 {% if error %}
-    <h1>That didn't work</h1>
-    <div class="error-box">{{ error }}</div>
+    <section class="card empty-state">
+        {{ e.ellie("encourage", 120) }}
+        <div>
+            <h1 style="font-size: 2rem;">That didn't work</h1>
+            <div class="error-box">{{ error }}</div>
+        </div>
+    </section>
     <div class="actions">
         <a class="btn" href="/">Back to home</a>
         <a class="btn btn-secondary" href="/history">Quiz history</a>
@@ -17,6 +23,7 @@
             <h1>Your revision notes</h1>
             <p class="page-sub">{{ topic }}</p>
         </div>
+        {{ e.ellie("happy", 96) }}
     </div>
     <p class="hint">Click inside the notes to edit them or add your own. (Edits aren't saved yet.)</p>
 

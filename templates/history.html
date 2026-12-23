@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% import "_ellie.html" as e %}
 
 {% block title %}Quiz history - Recall Rush{% endblock %}
 
@@ -23,8 +24,9 @@
     </a>
     {% endfor %}
 {% else %}
-    <section class="card">
-        <p class="empty">No quizzes yet. Add some notes and test yourself!</p>
+    <section class="card empty-state">
+        {{ e.ellie("happy", 110) }}
+        <p>No quizzes yet. Add some notes and let Ellie test you!</p>
     </section>
 {% endif %}
 

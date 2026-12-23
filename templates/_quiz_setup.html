@@ -8,15 +8,15 @@
         onclick="document.getElementById('quiz-setup').showModal()">{{ label }}</button>
 
 <dialog id="quiz-setup" class="quiz-setup" aria-labelledby="quiz-setup-title">
-    <form method="POST" action="/quiz" class="setup-form" id="quiz-setup-form">
+    <form method="POST" action="/quiz" class="setup-form" id="quiz-setup-form" data-busy="Ellie is writing your quiz..." data-busy-pose="write">
         <input type="hidden" name="note_id" value="{{ setup.note_id }}">
         <h2 id="quiz-setup-title">Set up your quiz</h2>
 
-        <fieldset>
+        <fieldset class="choice-group">
             <legend>How many questions?</legend>
-            <div class="choices">
+            <div class="chips">
                 {% for n in question_counts %}
-                <label class="choice">
+                <label class="chip">
                     <input type="radio" name="num_questions" value="{{ n }}" {% if n == setup.count %}checked{% endif %}>
                     <span>{{ n }}</span>
                 </label>
@@ -24,11 +24,11 @@
             </div>
         </fieldset>
 
-        <fieldset>
+        <fieldset class="choice-group">
             <legend>Difficulty</legend>
-            <div class="choices">
+            <div class="chips">
                 {% for key, name in difficulties.items() %}
-                <label class="choice">
+                <label class="chip">
                     <input type="radio" name="difficulty" value="{{ key }}" {% if key == setup.difficulty %}checked{% endif %}>
                     <span>{{ name }}{% if key == setup.suggested %}<em class="suggested">Suggested</em>{% endif %}</span>
                 </label>
@@ -37,8 +37,8 @@
             <p class="difficulty-help">Easy: facts and definitions. Medium: understanding why. Hard: using the ideas in new examples.</p>
         </fieldset>
 
-        <div class="actions" style="margin-top: 0;">
-            <button type="submit" class="btn start-quiz">Start quiz</button>
+        <div class="actions">
+            <button type="submit" class="btn start-quiz" data-label="Start quiz">Start quiz</button>
             <button type="button" class="btn btn-secondary" onclick="this.closest('dialog').close()">Cancel</button>
         </div>
     </form>

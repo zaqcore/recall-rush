@@ -1,5 +1,40 @@
-{# Shared topic pieces for the home, score and history detail pages.
+{# Shared pieces for the progress, score and history detail pages.
    Their styles live in base.html. #}
+{% import "_ellie.html" as e %}
+
+
+{# The big score with Ellie's reaction: celebrating for a perfect score or a level-up,
+   cheering you on for under 60%, smiling otherwise. Reactions play for 3 seconds. #}
+{% macro score_card(score, total, meta="", level_up=None) %}
+{% set perfect = total and score == total %}
+{% set mood = "celebrate" if (perfect or level_up) else ("encourage" if score < total * 0.6 else "happy") %}
+<section class="card score-card">
+    <div class="score-art {{ mood }}">
+        {{ e.ellie(mood, 196, {"celebrate": "Ellie celebrating", "encourage": "Ellie cheering you on", "happy": "Ellie smiling"}[mood], "once" if mood != "happy" else "") }}
+    </div>
+    <div class="score-text">
+        {% if perfect %}<span class="pill pill-reward">Perfect score!</span>
+        {% elif mood == "encourage" %}<span class="pill">Keep going!</span>
+        {% else %}<span class="pill">Nice work!</span>{% endif %}
+        <p class="score">{{ score }} / {{ total }}</p>
+        <p class="score-line">
+            {% if perfect %}Every answer right. Ellie is doing a happy dance!
+            {% elif mood == "encourage" %}Every attempt helps. Look at the topics below, then give it another go.
+            {% else %}Review the explanations below to lock it in.{% endif %}
+        </p>
+        {% if meta %}<p class="meta">{{ meta }}</p>{% endif %}
+    </div>
+</section>
+{% endmacro %}
+
+
+{# Orange is for rewards only: shown after 3 perfect scores in a row #}
+{% macro level_up_banner(level_up) %}
+<div class="level-up" role="status">
+    <span class="bolt-badge" aria-hidden="true"><svg width="15" height="28" viewBox="186 88 28 52"><path d="M206 92 L190 116 H200 L195 136 L212 108 H202 L207 92 Z" fill="#FF9F1C" stroke="#FF9F1C" stroke-width="4" stroke-linejoin="round"/></svg></span>
+    <p><strong>Level up!</strong> {{ level_up[0] }} is too easy for you now: 3 perfect scores in a row. Try {{ level_up[1] }} next time.</p>
+</div>
+{% endmacro %}
 
 {% macro link_row(topic, links, note_id) %}
 <div class="links">
@@ -26,8 +61,8 @@
 {% macro revise_box(breakdown, note_id) %}
 {% if breakdown %}
 {% set weak = breakdown | selectattr("weak") | list %}
-<section class="card revise-box">
-    <h2>Topics to revise</h2>
+<section class="card revise-box{{ ' all-clear' if not weak }}">
+    <h2>{{ "Topics to revise" if weak else "Nothing to revise" }}</h2>
     {% if weak %}
         {% for t in weak %}
         <div class="topic-row weak">
@@ -39,7 +74,7 @@
         </div>
         {% endfor %}
     {% else %}
-        <p class="all-good">Nothing under 60% this time. Nice work!</p>
+        <p class="all-good">Every topic is 60% or more this time. Nice work!</p>
     {% endif %}
 </section>
 {% endif %}
@@ -49,7 +84,8 @@
 {# Bottom of the page: every topic, with tips and links #}
 {% macro topic_section(breakdown, note_id, level_label) %}
 {% if breakdown %}
-<section class="card">
+<hr class="section-break">
+<section class="card topic-section">
     <h2>How you did by topic</h2>
     {% for t in breakdown %}
     <div class="topic-row {{ 'weak' if t.weak }}">
@@ -80,7 +116,7 @@
 {% macro answer_card(r, number) %}
 <article class="card">
     <div class="result-head">
-        <h3>Q{{ number }}: {{ r.question }}</h3>
+        <h3>Q{{ number }}: {{ r.question | code }}</h3>
         {% if r.is_correct %}
         <span class="tag tag-correct">Correct</span>
         {% else %}
@@ -92,7 +128,7 @@
         {% for option in r.options %}
         {% set letter = option[0] %}
         <p class="option {{ 'option-correct' if letter == r.correct_answer else ('option-wrong' if letter == r.user_answer and not r.is_correct else '') }}">
-            {{ option }}
+            {{ option | code }}
             {% if letter == r.correct_answer %} ✓{% endif %}
             {% if letter == r.user_answer and not r.is_correct %} ✗ <span class="small">(your answer)</span>{% endif %}
         </p>
@@ -104,7 +140,7 @@
     {% if r.explanation %}
     <div class="explanation">
         <strong>{% if r.is_correct %}Why this is right:{% else %}The correct answer is {{ r.correct_answer }} because:{% endif %}</strong>
-        {{ r.explanation }}
+        {{ r.explanation | code }}
     </div>
     {% endif %}
 </article>

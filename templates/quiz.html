@@ -1,34 +1,64 @@
 {% extends "base.html" %}
+{% import "_ellie.html" as e %}
 
 {% block title %}Quiz: {{ topic }} - Recall Rush{% endblock %}
 
 {% block content %}
-<div class="page-head">
+{# Ellie starts each hint a different way, so she doesn't repeat herself #}
+{% set openers = ["Hmm...", "Psst...", "Here's a clue:", "Ooh, tricky one!", "Little hint:"] %}
+{# ...and thinks in a different way on each question: wondering, bright idea, trunk tap, checking the answers #}
+{% set thinking = ["think", "idea", "tap", "scan"] %}
+{# Used when a quiz has no hint from the AI (quizzes made before hints existed) #}
+{% set tips = [
+    "Read every answer before you choose.",
+    "Cross out the answers you know are wrong.",
+    "Think back to the key words in your notes.",
+    "Say the answer in your own words first.",
+] %}
+<div class="quiz-head">
     <div>
-        <h1>Quiz</h1>
-        <p class="page-sub">{{ topic }} · {{ difficulty_label }} · {{ questions | length }} questions</p>
+        <p class="eyebrow">{{ topic }}</p>
+        <h1 id="quiz-title">Question <span id="q-now">1</span> of {{ questions | length }}</h1>
     </div>
+    {% if difficulty_label %}<span class="pill">{{ difficulty_label }}</span>{% endif %}
 </div>
-<p class="muted">Pick one answer for each question, then submit to see your score.</p>
+<div class="progress" aria-hidden="true"><span id="quiz-progress" style="width: {{ (100 / questions | length) | round(1) }}%"></span></div>
 
-<form method="POST" action="/submit-quiz" id="quiz-form">
+<form method="POST" action="/submit-quiz" id="quiz-form" data-busy="Ellie is marking your answers..." data-busy-pose="mark" novalidate>
     <input type="hidden" name="quiz_id" value="{{ quiz_id }}">
     {% for q in questions %}
     {% set qnum = loop.index0 %}
-    <fieldset class="card question" style="margin-inline: 0;">
-        <h3>Q{{ loop.index }}: {{ q.question }}</h3>
-        {% for option in q.options %}
-        <label class="answer-option">
-            <input type="radio" name="q{{ qnum }}" value="{{ option[0] }}" required>
-            <span>{{ option }}</span>
-        </label>
-        {% endfor %}
-    </fieldset>
+    <div class="question {{ 'current' if loop.first }}" data-index="{{ qnum }}">
+        <section class="card">
+            <fieldset>
+                <legend><span class="qnum">Q{{ loop.index }}: </span>{{ q.question | code }}</legend>
+                {% for option in q.options %}
+                <label class="answer-option">
+                    <input type="radio" name="q{{ qnum }}" value="{{ option[0] }}" required>
+                    <span class="letter" aria-hidden="true">{{ option[0] }}</span>
+                    <span class="answer-text">{{ (option[3:] if option[1:3] == ") " else option) | code }}</span>
+                </label>
+                {% endfor %}
+            </fieldset>
+        </section>
+        <div class="ellie-help">
+            {{ e.ellie(thinking[qnum % thinking | length], 112) }}
+            <p class="bubble" style="margin: 0;">
+                <strong>{% if q.hint %}{{ openers[qnum % openers | length] }} {{ q.hint | code }}{% else %}{{ tips[qnum % 4] }}{% endif %}</strong>
+                <span>You can change your answer until you hand in.</span>
+            </p>
+        </div>
+    </div>
     {% endfor %}
 
-    <div class="actions">
-        <button type="submit" class="btn" id="submit-answers">Submit answers</button>
-        <a class="btn btn-secondary" href="/">Leave quiz</a>
+    <p id="quiz-message" class="field-error" role="alert"></p>
+    <div class="quiz-nav">
+        <button type="button" class="btn btn-secondary" id="prev-question" hidden>Back</button>
+        <a class="btn btn-secondary" href="/" id="leave-quiz">Leave quiz</a>
+        <div class="right">
+            <button type="button" class="btn" id="next-question" hidden>Next question</button>
+            <button type="submit" class="btn" id="submit-answers" data-label="Hand in quiz">Hand in quiz</button>
+        </div>
     </div>
 </form>
 {% endblock %}
@@ -36,14 +66,47 @@
 {% block scripts %}
 <script>
     var form = document.getElementById("quiz-form");
+    var questions = Array.prototype.slice.call(form.querySelectorAll(".question"));
+    var total = questions.length;
+    var now = 0;
     var handedIn = false;
+    var prev = document.getElementById("prev-question");
+    var next = document.getElementById("next-question");
+    var leave = document.getElementById("leave-quiz");
+    var handIn = document.getElementById("submit-answers");
+    var message = document.getElementById("quiz-message");
 
-    form.addEventListener("submit", function () {
+    // One question at a time: show question i and update the title, bar and buttons
+    function show(i) {
+        now = Math.max(0, Math.min(total - 1, i));
+        questions.forEach(function (q, n) { q.classList.toggle("current", n === now); });
+        document.getElementById("q-now").textContent = now + 1;
+        document.getElementById("quiz-progress").style.width = ((now + 1) / total * 100) + "%";
+        prev.hidden = now === 0;
+        leave.hidden = now !== 0;
+        next.hidden = now === total - 1;
+        handIn.hidden = now !== total - 1;
+        message.textContent = "";
+    }
+    function answered(n) { return !!questions[n].querySelector("input:checked"); }
+
+    prev.addEventListener("click", function () { show(now - 1); });
+    next.addEventListener("click", function () { show(now + 1); window.scrollTo(0, 0); });
+    show(0);
+
+    form.addEventListener("submit", function (event) {
+        // Every question needs an answer: jump to the first one that's missing
+        for (var n = 0; n < total; n++) {
+            if (!answered(n)) {
+                event.preventDefault();
+                show(n);
+                message.textContent = "Pick an answer for question " + (n + 1) + " first.";
+                return;
+            }
+        }
         handedIn = true;
-        // Marking, tips and links take a few seconds: show that it's working
-        var button = document.getElementById("submit-answers");
-        button.disabled = true;
-        button.textContent = "Marking your answers...";
+        handIn.disabled = true;
+        handIn.textContent = "Marking your answers...";
         // Lock the answers. This runs just after the browser has packed them up to send,
         // so the locked answers still get sent.
         setTimeout(function () {

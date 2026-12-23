@@ -15,6 +15,7 @@ import pdfplumber
 import requests
 from dotenv import load_dotenv
 from flask import Flask, make_response, redirect, render_template, request, session
+from markupsafe import Markup, escape
 from pptx import Presentation
 
 load_dotenv()
@@ -86,7 +87,7 @@ TYPE_ORDER = {
     "watch": ["video", "explain", "practice"],
     "practise": ["practice", "explain", "video"],
 }
-LINKS_VERSION = 3  # bump to throw away saved links when the link rules change
+LINKS_VERSION = 4  # bump to throw away saved links when the link rules change
 
 # Trusted revision websites. Links only ever come from these, and every link is a real
 # page that a web search found and we then visited to check.
@@ -97,7 +98,8 @@ LINKS_VERSION = 3  # bump to throw away saved links when the link rules change
 #           is the same for every page. We use the search engine's title instead.
 SITES = {
     "bitesize": {"name": "BBC Bitesize", "type": "explain", "hosts": ["bbc.co.uk"], "path": "/bitesize"},
-    "oak": {"name": "Oak National Academy", "type": "explain", "hosts": ["thenational.academy"], "spa": True},
+    "oak": {"name": "Oak National Academy", "type": "explain", "hosts": ["thenational.academy"], "spa": True,
+            "path": "/pupils"},  # pupil lessons only, not the teachers' curriculum plans
     "savemyexams": {"name": "Save My Exams", "type": "explain", "hosts": ["savemyexams.com"]},
     "khan": {"name": "Khan Academy", "type": "explain", "hosts": ["khanacademy.org"], "spa": True},
     "britannica": {"name": "Britannica", "type": "explain", "hosts": ["britannica.com"]},
@@ -119,9 +121,9 @@ SITES = {
 
 # Which websites suit which year group
 LEVEL_SITES = {
-    "ks3": ["bitesize", "oak", "khan", "britannica", "internetgeography", "corbett"],
+    "ks3": ["bitesize", "oak", "khan", "britannica", "internetgeography", "corbett", "w3schools"],
     "gcse": ["bitesize", "oak", "savemyexams", "khan", "internetgeography", "coolgeography", "tutor2u",
-             "ada", "britannica", "pmt", "corbett", "mathsgenie"],
+             "ada", "britannica", "pmt", "corbett", "mathsgenie", "w3schools"],
     "alevel": ["savemyexams", "khan", "coolgeography", "internetgeography", "tutor2u", "chemguide", "ada",
                "gfg", "w3schools", "openlearn", "britannica", "pmt", "mathsgenie"],
     "uni": ["gfg", "mit", "openlearn", "mdn", "coursera", "khan", "britannica", "w3schools"],
@@ -129,7 +131,7 @@ LEVEL_SITES = {
 DEFAULT_SITES = ["bitesize", "savemyexams", "khan", "britannica", "openlearn", "gfg", "pmt"]
 
 # Trusted YouTube channels. A video is only shown if YouTube itself says it belongs to
-# one of these handles. Every handle here was checked against YouTube on 22 Dec 2026.
+# one of these handles. Every handle here was checked against YouTube (22-23 Dec 2026).
 # (Names are NOT used: anyone can call their channel "Cognito", but only one channel owns @cognitoedu.)
 CHANNELS = {
     "cognito": {"name": "Cognito", "handles": ["cognitoedu"], "levels": ["ks3", "gcse", "alevel"]},
@@ -138,7 +140,7 @@ CHANNELS = {
     "bitesize": {"name": "BBC Bitesize", "handles": ["bbcbitesizegcse"], "levels": ["gcse"]},
     "savemyexams": {"name": "Save My Exams", "handles": ["savemyexams"], "levels": ["gcse", "alevel"]},
     "tutor2u": {"name": "tutor2u", "handles": ["tutor2u-official"], "levels": ["gcse", "alevel"]},
-    "craigndave": {"name": "Craig'n'Dave", "handles": ["craigndave"], "levels": ["gcse", "alevel"]},
+    "craigndave": {"name": "Craig'n'Dave", "handles": ["craigndave"], "levels": ["ks3", "gcse", "alevel"]},
     "corbett": {"name": "Corbettmaths", "handles": ["corbettmaths"], "levels": ["ks3", "gcse"]},
     "mrbruff": {"name": "Mr Bruff", "handles": ["mrbruff"], "levels": ["gcse", "alevel"]},
     "allery": {"name": "Allery Chemistry", "handles": ["allerychemistry"], "levels": ["gcse", "alevel"]},
@@ -151,9 +153,12 @@ CHANNELS = {
     "computerphile": {"name": "Computerphile", "handles": ["computerphile"], "levels": ["alevel", "uni"]},
     "3b1b": {"name": "3Blue1Brown", "handles": ["3blue1brown"], "levels": ["alevel", "uni"]},
     "freecodecamp": {"name": "freeCodeCamp", "handles": ["freecodecamp"], "levels": ["alevel", "uni"]},
+    # Short, visual coding videos for beginners. Handle checked with YouTube's own oEmbed on 23 Dec 2026.
+    "brocode": {"name": "Bro Code", "handles": ["brocodez"], "levels": ["ks3", "gcse", "alevel", "uni"]},
     "mitocw": {"name": "MIT OpenCourseWare", "handles": ["mitocw"], "levels": ["uni"]},
 }
 LEVEL_WORDS = {"ks3": "KS3", "gcse": "GCSE", "alevel": "A-level", "uni": "university"}
+STRETCH_LEVEL = {"ks3": "gcse", "gcse": "alevel", "alevel": "uni", "uni": "alevel"}
 
 CHECK_HEADERS = {"User-Agent": "Mozilla/5.0 (compatible; RevisionToolLinkCheck/1.0)"}
 
@@ -205,6 +210,14 @@ def inject_settings():
 def current_style():
     style = session.get("style", "mix")
     return style if style in STYLES else "mix"
+
+
+@app.template_filter("code")
+def inline_code(text):
+    """The AI writes code in `backticks`: show it as code. Everything else is escaped first,
+    so this is safe to use on AI text."""
+    safe = str(escape(text or ""))
+    return Markup(re.sub(r"`([^`\n]+)`", r"<code>\1</code>", safe))
 
 
 @app.template_filter("slug")
@@ -538,6 +551,9 @@ def get_quiz_questions(text, topics, num_questions, difficulty):
         "- After the answer, write a one to two sentence explanation "
         "of why the correct answer is right.\n"
         + topic_rule +
+        "- Last, write HINT: a friendly nudge of under 12 words that helps the "
+        "reader think. The hint must never give away, name or point to the "
+        "correct option.\n"
         "\nYou must reply using EXACTLY this format for every question, "
         "numbered Q1, Q2 and so on, with no extra text before or after:\n\n"
         "Q1: What is the question?\n"
@@ -547,12 +563,14 @@ def get_quiz_questions(text, topics, num_questions, difficulty):
         "D) Fourth option\n"
         "ANSWER: B\n"
         "EXPLANATION: This is correct because...\n"
-        "TOPIC: Name of the topic\n\n"
+        "TOPIC: Name of the topic\n"
+        "HINT: Think about what happens to...\n\n"
         "Here are the notes:\n\n"
     )
     system = "You write short, clear quiz questions. Follow the format exactly."
-    # Room for each question, kept small enough to fit the free per-minute limit
-    return call_ai(system, instructions + text[:MAX_CHARS], 600 + 170 * num_questions)
+    # Room for each question (the hint adds about 20 tokens), kept small enough
+    # to fit the free per-minute limit
+    return call_ai(system, instructions + text[:MAX_CHARS], 600 + 190 * num_questions)
 
 
 QUESTION_LINE = re.compile(r"^\**\s*Q(\d+)\s*[:.)]\s*\**\s*(.+)$", re.IGNORECASE)
@@ -580,6 +598,7 @@ def parse_quiz(raw_text, topics, limit=None):
                 "answer": "",
                 "explanation": "",
                 "topic": "",
+                "hint": "",
             }
         elif current and option:
             current["options"].append(f"{option.group(1)}) {option.group(2).strip(' *')}")
@@ -590,6 +609,8 @@ def parse_quiz(raw_text, topics, limit=None):
             current["explanation"] = line.split(":", 1)[1].strip(" *")
         elif current and line.upper().lstrip("* ").startswith("TOPIC:"):
             current["topic"] = match_topic(line.split(":", 1)[1], topics)
+        elif current and line.upper().lstrip("* ").startswith("HINT:"):
+            current["hint"] = line.split(":", 1)[1].strip(" *")[:140]
 
     if current:
         questions.append(current)
@@ -667,6 +688,15 @@ def on_site(url, site_id):
     return not site.get("path") or parts.path.startswith(site["path"])
 
 
+# Words that describe a search or a website rather than a topic
+GENERIC_WORDS = {
+    "lesson", "lessons", "video", "videos", "tutorial", "guide", "explained", "learn", "learning",
+    "ks3", "gcse", "level", "btec", "university", "year", "school", "subject",
+    "computing", "computer", "science", "geography", "biology", "chemistry", "physics", "maths",
+    "math", "mathematics", "history", "english", "economics", "business", "psychology", "sociology",
+}
+
+
 STOP_WORDS = {
     "about", "and", "for", "from", "into", "the", "with", "what", "how", "why", "when",
     "overview", "introduction", "intro", "basics", "topic", "topics", "real", "world",
@@ -684,6 +714,16 @@ def topic_keywords(*texts):
             if word.lower() not in STOP_WORDS:
                 words.add(word.lower()[:5])  # first 5 letters, so 'joins' matches 'join'
     return words
+
+
+def search_keywords(topic, phrase):
+    """Words a page title must share with the topic. All words of the topic name count;
+    words from the search phrase only count if they are about the topic itself, not the
+    subject, the level, or a website's name (e.g. 'Internet Geography')."""
+    generic = {w[:5] for w in GENERIC_WORDS}
+    for name in [s["name"] for s in SITES.values()] + [c["name"] for c in CHANNELS.values()]:
+        generic |= topic_keywords(name)
+    return topic_keywords(topic) | (topic_keywords(phrase) - generic)
 
 
 def page_title(page_html):
@@ -860,7 +900,7 @@ def search_and_check(topic, phrase, level):
     videos = web_search(f"{query} video", ["youtube.com"], 15)
     failed = pages is None or videos is None
     results = (pages or []) + (videos or [])
-    keywords = topic_keywords(topic, phrase)
+    keywords = search_keywords(topic, phrase)
 
     jobs, seen = [], set()
     for r in results:
@@ -949,6 +989,18 @@ def get_links(note_id, topics, level, allow_ai=True):
                 found[topic] += [link for link in extra[topic][0] if link["site_id"] not in used]
                 if extra[topic][1]:
                     failed.add(topic)
+
+        # Still almost nothing? Look one level up (KS3 -> GCSE, and so on): a slightly
+        # harder page beats no page. Only for topics with 0 or 1 links, to save searches.
+        stretch = STRETCH_LEVEL.get(level)
+        very_thin = [t for t in missing if t not in failed and len(found[t]) < 2] if stretch else []
+        if very_thin:
+            with ThreadPoolExecutor(max_workers=5) as pool:
+                extra = dict(zip(very_thin, pool.map(
+                    lambda t: search_and_check(t, phrases[t][0], stretch), very_thin)))
+            for topic in very_thin:
+                used = {link["site_id"] for link in found[topic]}
+                found[topic] += [link for link in extra[topic][0] if link["site_id"] not in used]
 
         db = get_db()
         for topic in missing:
@@ -1101,6 +1153,30 @@ def index():
     return render_template("index.html")
 
 
+# The browser-tab icon: a simpler Ellie with chunky features, so she still reads at 16 px
+FAVICON_SVG = (
+    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 5 240 240">'
+    '<ellipse cx="52" cy="112" rx="48" ry="56" transform="rotate(-14 52 112)" fill="#7FA6F5"/>'
+    '<ellipse cx="188" cy="112" rx="48" ry="56" transform="rotate(14 188 112)" fill="#7FA6F5"/>'
+    '<path d="M210 84 L186 118 H200 L193 144 L218 106 H204 L211 84 Z" fill="#FF9F1C" '
+    'stroke="#FF9F1C" stroke-width="8" stroke-linejoin="round"/>'
+    '<path d="M120 124 C120 170 130 196 156 188" fill="none" stroke="#6390EE" stroke-width="40" stroke-linecap="round"/>'
+    '<circle cx="120" cy="108" r="66" fill="#7FA6F5"/>'
+    '<path d="M120 124 C120 170 130 196 156 188" fill="none" stroke="#7FA6F5" stroke-width="32" stroke-linecap="round"/>'
+    '<circle cx="98" cy="102" r="12" fill="#172036"/><circle cx="142" cy="102" r="12" fill="#172036"/>'
+    '<circle cx="102" cy="97" r="4" fill="#FFFFFF"/><circle cx="146" cy="97" r="4" fill="#FFFFFF"/>'
+    '</svg>'
+)
+
+
+@app.route("/favicon.svg")
+def favicon():
+    response = make_response(FAVICON_SVG)
+    response.headers["Content-Type"] = "image/svg+xml"
+    response.headers["Cache-Control"] = "public, max-age=86400"
+    return response
+
+
 @app.route("/progress")
 def progress_page():
     progress = get_topic_progress()
@@ -1137,6 +1213,8 @@ def save_settings():
         session["level"] = level
     if style in STYLES:
         session["style"] = style
+    if request.headers.get("X-Requested-With") == "fetch":
+        return "", 204  # saved from the home page chips, no page reload needed
     return redirect("/?saved=1")
 
 

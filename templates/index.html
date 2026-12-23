@@ -1,14 +1,17 @@
 {% extends "base.html" %}
+{% import "_ellie.html" as e %}
 
 {% block title %}Recall Rush - Revise from your own notes{% endblock %}
 
 {% block content %}
-<div class="page-head">
-    <div>
+<section class="hero">
+    <div class="hero-text">
+        <span class="pill pill-reward">Hi! I'm Ellie, your revision buddy!</span>
         <h1>Revise from your own notes</h1>
-        <p class="page-sub">Simple revision notes, a quiz, and the best places to learn more.</p>
+        <p class="hero-sub">Turn your notes or slides into simple revision notes, a quiz made just for you, and checked links to the best revision sites.</p>
     </div>
-</div>
+    <div class="hero-art">{{ e.ellie("happy", 230, "Ellie, the Recall Rush elephant, smiling") }}</div>
+</section>
 
 {% if online_demo %}
 <p class="notice">This is a free online demo. Your notes and scores are cleared when the demo goes to sleep after 15 minutes with no visitors, and the free AI allowance is shared by everyone. To keep your data, <a href="https://github.com/zaqcore/recall-rush" target="_blank" rel="noopener">run it yourself from GitHub</a>.</p>
@@ -16,39 +19,37 @@
 
 <section class="card">
     <h2>About you</h2>
-    <p class="muted small">Used to pick revision websites and videos that suit you.</p>
-    <form action="/settings" method="POST" class="settings-form">
-        <div class="field">
-            <label for="level">Year group</label>
-            <select name="level" id="level" required>
-                <option value="" disabled {% if not current_level %}selected{% endif %}>Choose one</option>
+    <p class="muted" style="margin: 0;">So Ellie can pick revision websites and videos that suit you.</p>
+    <form action="/settings" method="POST" id="settings-form">
+        <fieldset class="choice-group">
+            <legend>Year group</legend>
+            <div class="chips">
                 {% for key, label in levels.items() %}
-                <option value="{{ key }}" {% if key == current_level %}selected{% endif %}>{{ label }}</option>
+                <label class="chip"><input type="radio" name="level" value="{{ key }}" {% if key == current_level %}checked{% endif %}><span>{{ label }}</span></label>
                 {% endfor %}
-            </select>
-        </div>
-        <div class="field">
-            <label for="style">How you like to learn</label>
-            <select name="style" id="style">
+            </div>
+        </fieldset>
+        <fieldset class="choice-group">
+            <legend>How you like to learn</legend>
+            <div class="chips">
                 {% for key, label in styles.items() %}
-                <option value="{{ key }}" {% if key == current_style %}selected{% endif %}>{{ label }}</option>
+                <label class="chip"><input type="radio" name="style" value="{{ key }}" {% if key == current_style %}checked{% endif %}><span>{{ label }}</span></label>
                 {% endfor %}
-            </select>
-        </div>
-        <button type="submit" class="btn btn-secondary btn-small">Save</button>
+            </div>
+        </fieldset>
+        <button type="submit" class="btn btn-secondary btn-small no-js-only" style="margin-top: 16px;">Save</button>
     </form>
-    {% if request.args.get("saved") and level_label %}
-    <p class="saved-note">Saved: {{ level_label }}, {{ styles[current_style] | lower }}.</p>
-    {% elif not level_label %}
-    <p class="notice" style="margin: 12px 0 0;">Choose your year group so the links match your level.</p>
+    <p class="saved-note" id="saved-note" aria-live="polite">{% if request.args.get("saved") and level_label %}Saved: {{ level_label }}, {{ styles[current_style] | lower }}.{% endif %}</p>
+    {% if not level_label %}
+    <p class="notice" id="level-notice" style="margin: 4px 0 0;">Choose your year group so the links match your level.</p>
     {% endif %}
 </section>
 
 <section class="card">
-    <h2>Add notes</h2>
-    <p class="muted">Paste text or upload a file. Recall Rush turns it into simple revision notes, then quizzes you on them.</p>
+    <h2>Add your notes</h2>
+    <p class="muted">Paste text or upload a file. Ellie turns it into simple revision notes, then quizzes you on them.</p>
 
-    <form action="/revise" method="POST" enctype="multipart/form-data" id="notes-form">
+    <form action="/revise" method="POST" enctype="multipart/form-data" id="notes-form" data-busy="Ellie is reading your notes..." data-busy-pose="read">
         <div class="upload-grid">
             <div>
                 <label class="field-label" for="text-input">Paste your notes</label>
@@ -57,7 +58,8 @@
             <div>
                 <span class="field-label">Or upload a file</span>
                 <div id="drop-zone" role="button" tabindex="0" aria-label="Choose a file to upload">
-                    <p><strong>Drop a file here</strong> or click to choose one</p>
+                    <p><strong>Drop a file here</strong></p>
+                    <p class="small">or click to choose one</p>
                     <p class="small">PDF, PowerPoint (.pptx), Word (.docx) or text (.txt)</p>
                     <p id="file-name"></p>
                 </div>
@@ -65,13 +67,32 @@
             </div>
         </div>
         <p id="error-message" class="field-error"></p>
-        <button type="submit" class="btn" id="make-notes">Make revision notes</button>
+        <button type="submit" class="btn" id="make-notes" data-label="Make revision notes">Make revision notes</button>
     </form>
 </section>
 {% endblock %}
 
 {% block scripts %}
 <script>
+    // Year group and learning style: save straight away when a chip is tapped
+    var settings = document.getElementById("settings-form");
+    var savedNote = document.getElementById("saved-note");
+    settings.addEventListener("change", function () {
+        var level = settings.querySelector("input[name=level]:checked");
+        var style = settings.querySelector("input[name=style]:checked");
+        fetch("/settings", { method: "POST", body: new FormData(settings), headers: { "X-Requested-With": "fetch" } })
+            .then(function (response) {
+                if (!response.ok) throw new Error("not saved");
+                var parts = [];
+                if (level) parts.push(level.nextElementSibling.textContent);
+                if (style) parts.push(style.nextElementSibling.textContent.toLowerCase());
+                savedNote.textContent = "Saved: " + parts.join(", ") + ".";
+                var notice = document.getElementById("level-notice");
+                if (notice && level) notice.remove();
+            })
+            .catch(function () { settings.submit(); });  // fall back to a normal save
+    });
+
     const dropZone = document.getElementById("drop-zone");
     const fileInput = document.getElementById("file-input");
     const fileName = document.getElementById("file-name");
@@ -111,7 +132,7 @@
         if (fileInput.files.length > 0) checkFile(fileInput.files[0]);
     });
 
-    // Show that the AI is working
+    // Show that the AI is working (Ellie's thinking screen appears too)
     document.getElementById("notes-form").addEventListener("submit", () => {
         const button = document.getElementById("make-notes");
         button.disabled = true;

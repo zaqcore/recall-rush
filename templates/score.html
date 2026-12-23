@@ -5,23 +5,11 @@
 {% block title %}Your score: {{ score }}/{{ total }} - Recall Rush{% endblock %}
 
 {% block content %}
-{% if level_up %}
-<div class="level-up">{{ level_up[0] }} is too easy for you now: 3 perfect scores in a row. Try {{ level_up[1] }} next time.</div>
-{% endif %}
+{{ topics.score_card(score, total, (difficulty_label ~ " quiz") if difficulty_label else "", level_up) }}
 
-<section class="card score-banner">
-    {% if difficulty_label %}<p class="meta">{{ difficulty_label }} quiz</p>{% endif %}
-    <p class="score">{{ score }} / {{ total }}</p>
-    <p>
-        {% if score == total %}
-            Perfect score! You nailed it.
-        {% elif score >= total * 0.6 %}
-            Nice work! Review the explanations below to lock it in.
-        {% else %}
-            Good effort! Every attempt helps. Review the explanations below and give it another go.
-        {% endif %}
-    </p>
-</section>
+{% if level_up %}
+{{ topics.level_up_banner(level_up) }}
+{% endif %}
 
 {{ topics.revise_box(breakdown, note_id) }}
 
@@ -38,5 +26,6 @@
     <a class="btn btn-secondary" href="/notes/{{ note_id }}">Review notes</a>
     {% endif %}
     <a class="btn btn-secondary" href="/progress">Your progress</a>
+    <a class="btn btn-secondary" href="/">Back to home</a>
 </div>
 {% endblock %}

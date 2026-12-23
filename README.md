@@ -6,11 +6,13 @@
 
 Upload your class notes, a PDF, a Word document or a PowerPoint. Recall Rush rewrites them as short, clear revision notes split by topic. It then quizzes you, shows which topics you're weak on, and points you to real pages and videos on trusted sites to help you improve.
 
-| Revision notes from your own material | Pick how many questions and how hard |
+| Revision notes from your own material | One question at a time, with a hint from Ellie |
 | --- | --- |
-| ![Revision notes](docs/screenshots/notes.png) | ![Quiz setup](docs/screenshots/quiz-setup.png) |
+| ![Revision notes](docs/screenshots/notes.png) | ![Quiz question with Ellie's hint](docs/screenshots/quiz.png) |
 | **Results, weak topics and checked links** | **Progress across every topic** |
 | ![Results](docs/screenshots/results.png) | ![Progress](docs/screenshots/progress.png) |
+| **Light mode** | **Dark mode** |
+| ![Home page in light mode](docs/screenshots/home.png) | ![Home page in dark mode](docs/screenshots/home-dark.png) |
 
 *Screenshots use demo notes on the water cycle (A-level Geography).*
 
@@ -25,23 +27,27 @@ Ellie is the Recall Rush mascot. Elephants never forget, so she's the "Recall", 
 | Face | When you see it | How she moves |
 | --- | --- | --- |
 | Happy | On the home page and your notes | Floats, blinks and flaps her ears |
-| Thinking | While your quiz is being made or marked | Looks around as thought bubbles pop up |
+| Reading | While she reads your notes | Peeks over an open book, follows the lines and turns the page |
+| Writing | While she writes your quiz | Puts on her glasses and writes line by line with a giant pencil |
+| Marking | While your answers are marked | Puts on her glasses and ticks your answers with a red pen |
+| Thinking, four ways | Next to each quiz question, taking turns | Wonders with a "?", gets a bright idea as her bolt sparks, taps her trunk on her cheek, or checks the answers left to right |
 | Celebrating | After a perfect score or a level-up | Jumps for joy as confetti falls |
 | Keep going | After a low score, next to your tips | Nods kindly as a heart beats |
 
-She's drawn in code (SVG) and animated with CSS, so she stays sharp at any size. She's being added to the app next.
+She's drawn in code (SVG) and animated with CSS, so she stays sharp at any size. If your device is set to reduce motion, she stays still in the app.
 
 ## What it does
 
 - **Reads your material.** You can paste text or upload a PDF, Word (.docx), PowerPoint (.pptx) or text file.
 - **Writes simple revision notes.** The AI finds the topics in your notes and rewrites each one in short, everyday sentences.
-- **Quizzes you on your notes.** Choose 5, 10 or 15 multiple-choice questions at Easy, Medium or Hard. Every answer comes with an explanation.
+- **Quizzes you on your notes.** Choose 5, 10 or 15 multiple-choice questions at Easy, Medium or Hard. Questions come one at a time with a progress bar, and Ellie gives a hint for each one that never gives the answer away. Every answer comes with an explanation.
 - **Marks you by topic.** Your score is broken down for each topic, and anything under 60% is flagged for revision with a short tip.
 - **Locks your answers.** Once a quiz is handed in, your answers can't be changed, even with the browser's Back button.
 - **Suggests levelling up.** After 3 perfect scores in a row at one difficulty, it suggests trying the next one.
 - **Finds checked revision links.** Weak topics get up to 5 links and strong topics get 2, matched to your year group (KS3, GCSE, A-level/BTEC or University) and to how you like to learn (reading, watching videos, practising questions, or a mix).
 - **Tracks your progress.** Every topic you've been quizzed on is listed with its score, weakest first.
 - **Keeps your quiz history.** You can review every past quiz and its answers.
+- **Light and dark mode.** It follows your device, and a Light / Dark switch in the top bar remembers your choice.
 - **Keeps your data private.** Each visitor gets an anonymous ID, so nobody else can see your notes, quizzes or progress. There are no accounts and no names.
 
 ## How it works
@@ -60,19 +66,20 @@ flowchart LR
 
 ## How the revision links are checked
 
-Links to revision material are only useful if they work and are about the right topic. Early versions failed in three ways:
+Links to revision material are only useful if they work and are about the right topic. Early versions failed in four ways:
 
 1. **AI-suggested links were sometimes made up.** One looked like a real Khan Academy page but showed "Page not found".
 2. **Site search links often found nothing.** "Evapotranspiration" returned no results on several sites.
 3. **YouTube channel names can be copied.** A 25-subscriber channel had a name very close to a well-known revision channel.
+4. **Common words let the wrong pages through.** In a KS3 Python quiz, teachers' planning pages passed because their titles said "KS3 computing lesson", so a weak topic got only one or two links.
 
 So now every link has to pass these checks before it is shown:
 
 1. **Search only trusted sites.** A web search (Tavily) is limited to a hand-picked list of revision sites for the learner's year group, such as BBC Bitesize, Save My Exams, Internet Geography, Khan Academy and GeeksforGeeks.
-2. **Visit every page.** The page must load, stay on the trusted site after any redirect, not say "not found", and mention the topic in its title. Front pages and search pages are skipped.
+2. **Visit every page.** The page must load, stay on the trusted site after any redirect, not say "not found", and mention the topic itself in its title. Words like "lesson", "KS3" or a subject name don't count. Front pages and search pages are skipped.
 3. **Ask YouTube about every video.** YouTube's free oEmbed service returns the video's real title and channel. The video must exist, belong to a trusted channel and mention the topic.
 4. **Match channels by handle, never by name.** Anyone can call their channel "Cognito", but only one channel owns `@cognitoedu`. Every handle in the list was checked against YouTube.
-5. **Try a wider search when results are thin.** For example, "drainage basin hydrology" for "factors affecting runoff".
+5. **Try a wider search when results are thin.** For example, "drainage basin hydrology" for "factors affecting runoff". If a topic still has fewer than two links, one more search is tried one level up, such as GCSE sites for a KS3 learner.
 6. **Show an honest message instead of a broken link.** If nothing passes, the page says no checked websites were found yet.
 
 Links are saved for each set of notes, so each topic is only searched once.
@@ -84,7 +91,7 @@ Links are saved for each set of notes, so each topic is only searched once.
 - **Search:** Tavily Search API, limited to trusted domains
 - **Video checks:** YouTube oEmbed, which needs no key
 - **File reading:** pdfplumber, python-docx, python-pptx
-- **Frontend:** HTML, CSS and a little JavaScript, with Jinja2 templates and no frameworks
+- **Frontend:** HTML, CSS and a little JavaScript, with Jinja2 templates and no frameworks. Colours are CSS variables with a light and a dark set, and every text colour passes the WCAG AA contrast check (4.5:1).
 
 ## Run it yourself
 
@@ -125,7 +132,8 @@ On Mac or Linux, use `python3` instead of `py`.
 ```
 app.py                  all the server code
 templates/
-  base.html             shared layout and styles
+  base.html             shared layout, colours (light and dark) and styles
+  _ellie.html           Ellie the mascot, drawn in SVG
   index.html            home: year group, learning style, add notes
   result.html           revision notes
   quiz.html             the quiz
@@ -143,7 +151,6 @@ requirements.txt        Python packages
 
 ## What's next
 
-- Ellie in the app, with a redesign in her colours
 - Save edits made to the revision notes
 - Daily streaks, nickname-only accounts and a leaderboard
 
