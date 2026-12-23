@@ -14,6 +14,23 @@ Upload your class notes, a PDF, a Word document or a PowerPoint. Recall Rush rew
 
 *Screenshots use demo notes on the water cycle (A-level Geography).*
 
+## Meet Ellie
+
+<p align="center">
+  <img src="docs/ellie-expressions.svg" width="760" alt="Ellie, the Recall Rush mascot: a blue baby elephant with a lightning bolt on her ear, shown happy, thinking, celebrating and encouraging">
+</p>
+
+Ellie is the Recall Rush mascot. Elephants never forget, so she's the "Recall", and the lightning bolt on her ear is the "Rush". She reacts to how you're doing:
+
+| Face | When you see it | How she moves |
+| --- | --- | --- |
+| Happy | On the home page and your notes | Floats, blinks and flaps her ears |
+| Thinking | While your quiz is being made or marked | Looks around as thought bubbles pop up |
+| Celebrating | After a perfect score or a level-up | Jumps for joy as confetti falls |
+| Keep going | After a low score, next to your tips | Nods kindly as a heart beats |
+
+She's drawn in code (SVG) and animated with CSS, so she stays sharp at any size. She's being added to the app next.
+
 ## What it does
 
 - **Reads your material.** You can paste text or upload a PDF, Word (.docx), PowerPoint (.pptx) or text file.
@@ -120,11 +137,13 @@ templates/
   _topics.html          shared pieces: links, topic rows, answer cards
   _quiz_setup.html      the quiz setup popup
 docs/screenshots/       pictures for this README
+docs/ellie-expressions.svg   Ellie, the animated mascot
 requirements.txt        Python packages
 ```
 
 ## What's next
 
+- Ellie in the app, with a redesign in her colours
 - Save edits made to the revision notes
 - Daily streaks, nickname-only accounts and a leaderboard
 
