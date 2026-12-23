@@ -41,7 +41,7 @@
     </form>
     <p class="saved-note" id="saved-note" aria-live="polite">{% if request.args.get("saved") and level_label %}Saved: {{ level_label }}, {{ styles[current_style] | lower }}.{% endif %}</p>
     {% if not level_label %}
-    <p class="notice" id="level-notice" style="margin: 4px 0 0;">Choose your year group so the links match your level.</p>
+    <p class="notice" id="level-notice" style="margin: 20px 0 0;">Choose your year group so the links match your level.</p>
     {% endif %}
 </section>
 
