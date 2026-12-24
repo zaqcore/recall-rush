@@ -1,0 +1,56 @@
+{% extends "base.html" %}
+{% import "_ellie.html" as e %}
+
+{% block title %}What Recall Rush keeps - Recall Rush{% endblock %}
+
+{% block content %}
+<section class="card auth prose">
+    <div class="auth-head">
+        {{ e.ellie("read", 96) }}
+        <div>
+            <h1>What Recall Rush keeps</h1>
+            <p>In plain words, so you know what happens to your information.</p>
+        </div>
+    </div>
+
+    <h2>If you make an account</h2>
+    <ul>
+        <li>Your username and year group.</li>
+        <li>Your password and recovery code, stored scrambled (hashed). Nobody can read them, not even the person who made Recall Rush.</li>
+        <li>When you made the account and when you last signed in.</li>
+    </ul>
+
+    <h2>Whether you have an account or not</h2>
+    <ul>
+        <li>The notes you add, the revision notes and quizzes Ellie makes, your answers and scores, and the websites she picks for you.</li>
+        <li>One cookie in your browser that remembers who you are and your choices (like your year group). There are no advert or tracking cookies.</li>
+        <li>For safety, a short record of sign-in tries and new accounts. Your internet address is scrambled before it's saved, and these records are cleared after a day or two.</li>
+    </ul>
+
+    <h2>What it never asks for</h2>
+    <ul>
+        <li>No email, no real name, no birthday, no phone number, no location.</li>
+    </ul>
+
+    <h2>Who else is involved</h2>
+    <ul>
+        <li>Your notes are sent to Groq, an AI service, to make your revision notes, quizzes and tips.</li>
+        <li>Topic names are sent to Tavily, a search service, to find revision websites and videos.</li>
+        <li>When you make an account, Cloudflare checks that you're a person and not a bot.</li>
+        <li>Your username (only the username) is checked by Groq's safety AI, to keep names friendly.</li>
+        <li>The app runs on Render and your data is saved in a Neon database, both in Frankfurt, Germany.</li>
+        <li>Fonts and icons load from Google Fonts and cdnjs.</li>
+    </ul>
+
+    <h2>Who can see your work</h2>
+    <p>Only you. Other people can't see your notes, quizzes or scores.</p>
+
+    <h2>Removing things</h2>
+    <p><strong>Erase history</strong> on the History page deletes your quizzes and scores. <strong>Erase progress</strong> on the Progress page sets your topic scores back to zero. A button to delete your whole account, notes included, is coming soon.</p>
+
+    <h2>Under 13?</h2>
+    <p>Please ask a parent or carer before you make an account.</p>
+
+    <div class="auth-foot"><p><a href="/">Back to Recall Rush</a></p></div>
+</section>
+{% endblock %}

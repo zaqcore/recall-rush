@@ -6,12 +6,20 @@
 {% block content %}
 <section class="hero">
     <div class="hero-text">
-        <span class="pill pill-reward">Hi! I'm Ellie, your revision buddy!</span>
+        <span class="pill pill-reward">{% if account %}Welcome back, {{ account.username }}!{% else %}Hi! I'm Ellie, your revision buddy!{% endif %}</span>
         <h1>Revise from your own notes</h1>
         <p class="hero-sub">Turn your notes or slides into simple revision notes, a quiz made just for you, and checked links to the best revision sites.</p>
     </div>
     <div class="hero-art">{{ e.ellie("happy", 230, "Ellie, the Recall Rush elephant, smiling") }}</div>
 </section>
+
+{% if account and request.args.get("renamed") %}
+<p class="notice">Thanks! Your new username is <strong>{{ account.username }}</strong>.</p>
+{% endif %}
+
+{% if not account %}
+<p class="notice">You're trying Recall Rush without an account, so your work is only in this browser. <a href="/signup">Make an account</a> to keep it on any device: what you've done so far comes with you.</p>
+{% endif %}
 
 {% if online_demo %}
 {% if data_kept %}

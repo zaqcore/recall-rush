@@ -1,0 +1,109 @@
+{% extends "base.html" %}
+{% import "_ellie.html" as e %}
+
+{% block title %}Create your account - Recall Rush{% endblock %}
+
+{% block head %}
+{% if turnstile_site_key %}<script src="https://challenges.cloudflare.com/turnstile/v0/api.js" async defer></script>{% endif %}
+{% endblock %}
+
+{% block content %}
+<section class="card auth">
+    <div class="auth-head">
+        {{ e.ellie("idea", 96) }}
+        <div>
+            <h1>Create your account</h1>
+            <p>No email needed. It takes about a minute.</p>
+        </div>
+    </div>
+
+    {% if error %}<p class="error-box" role="alert">{{ error }}</p>{% endif %}
+
+    <form action="/signup" method="POST" id="signup-form" novalidate>
+        <fieldset class="choice-group">
+            <legend>Your year group</legend>
+            <div class="chips">
+                {% for key, label in levels.items() %}
+                <label class="chip"><input type="radio" name="year_group" value="{{ key }}" required {% if key == form.year_group %}checked{% endif %}><span>{{ label }}</span></label>
+                {% endfor %}
+            </div>
+        </fieldset>
+
+        <div class="field">
+            <label class="field-label" for="username">Username</label>
+            <div class="field-row">
+                <input class="text-input" type="text" id="username" name="username" value="{{ form.username }}" required
+                       minlength="3" maxlength="16" autocomplete="username" autocapitalize="off" spellcheck="false"
+                       pattern="[A-Za-z][A-Za-z0-9_]{2,15}" aria-describedby="username-hint username-check">
+                <button type="button" class="btn btn-secondary btn-small" id="suggest" hidden>Suggest one</button>
+            </div>
+            <p class="name-check" id="username-check" aria-live="polite"></p>
+            <div class="ideas" id="ideas"></div>
+            <p class="hint" id="username-hint">3 to 16 letters, numbers or _. Please don't use your real name: others may see it on the leaderboard. Every name is checked to keep Recall Rush friendly, and you can't change it later.</p>
+        </div>
+
+        <div class="field">
+            <label class="field-label" for="password">Password</label>
+            <div class="field-row">
+                <input class="text-input" type="password" id="password" name="password" required minlength="8" maxlength="128"
+                       autocomplete="new-password" aria-describedby="password-hint">
+                <button type="button" class="btn btn-secondary btn-small" data-show="password" hidden>Show</button>
+            </div>
+            <p class="hint" id="password-hint">At least 8 characters. A few words together, like OtterLovesMaths7, are easy to remember and hard to guess.</p>
+        </div>
+
+        <div class="field">
+            <label class="field-label" for="confirm">Type it again</label>
+            <input class="text-input" type="password" id="confirm" name="confirm" required minlength="8" maxlength="128" autocomplete="new-password" aria-describedby="confirm-check">
+            <p class="name-check" id="confirm-check" aria-live="polite"></p>
+        </div>
+
+        {% if turnstile_site_key %}
+        <div class="field"><div class="cf-turnstile" data-sitekey="{{ turnstile_site_key }}" data-theme="auto"></div></div>
+        {% endif %}
+
+        <div class="actions">
+            <button type="submit" class="btn">Create account</button>
+        </div>
+    </form>
+
+    <div class="auth-foot">
+        <p>Already have an account? <a href="/signin">Sign in</a></p>
+        <p>Under 13? Ask a parent or carer before you make one. <a href="/privacy">What we keep</a></p>
+    </div>
+</section>
+{% endblock %}
+
+{% block scripts %}
+{% include "_username_script.html" %}
+<script>
+    (function () {
+        function say(el, text, good) {
+            el.textContent = text;
+            el.className = "name-check" + (text ? (good ? " good" : " bad") : "");
+        }
+        // Show / Hide the password
+        document.querySelectorAll("[data-show]").forEach(function (b) {
+            var field = document.getElementById(b.dataset.show);
+            b.hidden = false;
+            b.addEventListener("click", function () {
+                var showing = field.type === "text";
+                field.type = showing ? "password" : "text";
+                b.textContent = showing ? "Show" : "Hide";
+                document.getElementById("confirm").type = field.type;
+            });
+        });
+
+        // Do the two passwords match?
+        var password = document.getElementById("password"), confirm = document.getElementById("confirm");
+        var confirmCheck = document.getElementById("confirm-check");
+        function match() {
+            if (!confirm.value) { say(confirmCheck, "", true); return; }
+            if (confirm.value === password.value) say(confirmCheck, "They match.", true);
+            else say(confirmCheck, "These don't match yet.", false);
+        }
+        password.addEventListener("input", match);
+        confirm.addEventListener("input", match);
+    })();
+</script>
+{% endblock %}

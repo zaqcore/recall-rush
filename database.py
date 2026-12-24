@@ -55,6 +55,22 @@ TABLES = [
 
     # When each visitor last pressed "Erase progress": only quizzes after this count on Progress.
     "CREATE TABLE IF NOT EXISTS progress_resets (user_id TEXT PRIMARY KEY, reset_at TEXT NOT NULL)",
+
+    # Accounts (Stage 2). No email or real name: a username, a year group and a scrambled
+    # password. username_key is the name in lower case, so BraveOtter and braveotter clash.
+    # data_uid is the private id the account's notes and quizzes are saved under.
+    "CREATE TABLE IF NOT EXISTS accounts ("
+    "id {id}, username TEXT NOT NULL, username_key TEXT NOT NULL UNIQUE, password_hash TEXT NOT NULL, "
+    "recovery_hash TEXT NOT NULL, year_group TEXT, data_uid TEXT NOT NULL, "
+    "created_at TEXT NOT NULL, last_signed_in TEXT)",
+
+    # Sign-in tries in the last day, to lock a username after too many wrong passwords.
+    # ip_key is a scrambled internet address, never the real one.
+    "CREATE TABLE IF NOT EXISTS sign_in_attempts ("
+    "id {id}, username_key TEXT NOT NULL, ip_key TEXT NOT NULL, ok INTEGER NOT NULL, at TEXT NOT NULL)",
+
+    # When accounts were made, from which browser and (scrambled) connection: for daily limits.
+    "CREATE TABLE IF NOT EXISTS signups (id {id}, ip_key TEXT NOT NULL, device TEXT NOT NULL, at TEXT NOT NULL)",
 ]
 
 # Columns added as the app grew. Older databases get them here; old data is kept.
@@ -72,6 +88,10 @@ ADDED_COLUMNS = [
     ("topic_links", "version", "INTEGER"),
     ("topic_links", "title", "TEXT"),
     ("quizzes", "user_id", "TEXT"),
+    # The AI safety check on usernames: ok, pending (not asked yet) or blocked
+    ("accounts", "name_status", "TEXT"),
+    ("accounts", "name_checked_at", "TEXT"),
+    ("accounts", "name_flag", "TEXT"),
 ]
 
 # Lookups the app does on every page, so Postgres doesn't read whole tables.
@@ -82,6 +102,10 @@ INDEXES = [
     "CREATE INDEX IF NOT EXISTS tips_attempt ON attempt_tips (attempt_id)",
     "CREATE INDEX IF NOT EXISTS links_note ON topic_links (note_id, level)",
     "CREATE INDEX IF NOT EXISTS quizzes_user ON quizzes (user_id)",
+    "CREATE INDEX IF NOT EXISTS tries_name ON sign_in_attempts (username_key, at)",
+    "CREATE INDEX IF NOT EXISTS tries_ip ON sign_in_attempts (ip_key, at)",
+    "CREATE INDEX IF NOT EXISTS signups_device ON signups (device, at)",
+    "CREATE INDEX IF NOT EXISTS signups_ip ON signups (ip_key, at)",
 ]
 
 
@@ -115,6 +139,10 @@ class Database:
 
     def commit(self):
         self.conn.commit()
+
+    def rollback(self):
+        """Undo everything since the last commit (for example after a clash on a unique name)."""
+        self.conn.rollback()
 
     def close(self):
         if self.closed:

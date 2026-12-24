@@ -1,0 +1,44 @@
+{% extends "base.html" %}
+{% import "_ellie.html" as e %}
+
+{% block title %}Pick a new username - Recall Rush{% endblock %}
+
+{% block content %}
+<section class="card auth">
+    <div class="auth-head">
+        {{ e.ellie("encourage", 96) }}
+        <div>
+            <h1>Please pick a new username</h1>
+            <p>Your username isn't allowed on Recall Rush, so it needs to change. Your notes and scores stay just as they are.</p>
+        </div>
+    </div>
+
+    {% if error %}<p class="error-box" role="alert">{{ error }}</p>{% endif %}
+
+    <form action="/choose-username" method="POST" id="signup-form" novalidate>
+        <div class="field">
+            <label class="field-label" for="username">New username</label>
+            <div class="field-row">
+                <input class="text-input" type="text" id="username" name="username" value="{{ name }}" required
+                       minlength="3" maxlength="16" autocomplete="username" autocapitalize="off" spellcheck="false"
+                       pattern="[A-Za-z][A-Za-z0-9_]{2,15}" aria-describedby="username-hint username-check" autofocus>
+                <button type="button" class="btn btn-secondary btn-small" id="suggest" hidden>Suggest one</button>
+            </div>
+            <p class="name-check" id="username-check" aria-live="polite"></p>
+            <div class="ideas" id="ideas"></div>
+            <p class="hint" id="username-hint">3 to 16 letters, numbers or _. Pick something friendly: every name is checked, and others may see it on the leaderboard.</p>
+        </div>
+        <div class="actions">
+            <button type="submit" class="btn">Save my new username</button>
+        </div>
+    </form>
+
+    <div class="auth-foot">
+        <form action="/signout" method="POST"><p>Not your account? <button type="submit" class="link-button">Sign out</button></p></form>
+    </div>
+</section>
+{% endblock %}
+
+{% block scripts %}
+{% include "_username_script.html" %}
+{% endblock %}

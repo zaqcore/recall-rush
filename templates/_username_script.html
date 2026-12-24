@@ -1,0 +1,46 @@
+<script>
+    // Username box: a live check as you type, and Suggest one (shared by sign-up and new-username pages)
+    (function () {
+        var input = document.getElementById("username");
+        var check = document.getElementById("username-check");
+        if (!input || !check) return;
+        var ideas = document.getElementById("ideas");
+        var suggest = document.getElementById("suggest");
+        var timer = null, asked = "";
+
+        function say(el, text, good) {
+            el.textContent = text;
+            el.className = "name-check" + (text ? (good ? " good" : " bad") : "");
+        }
+        function checkName() {
+            var name = input.value.trim();
+            if (!name) { say(check, "", true); input.removeAttribute("aria-invalid"); return; }
+            asked = name;
+            fetch("/username-check?name=" + encodeURIComponent(name))
+                .then(function (r) { return r.json(); })
+                .then(function (answer) {
+                    if (input.value.trim() !== asked) return;   // they've typed more since
+                    say(check, answer.message, answer.ok);
+                    if (answer.ok) input.removeAttribute("aria-invalid"); else input.setAttribute("aria-invalid", "true");
+                })
+                .catch(function () { say(check, "", true); });
+        }
+        input.addEventListener("input", function () { clearTimeout(timer); timer = setTimeout(checkName, 400); });
+
+        // Suggest one: three safe, made-up names to pick from
+        suggest.hidden = false;
+        suggest.addEventListener("click", function () {
+            fetch("/username-ideas").then(function (r) { return r.json(); }).then(function (names) {
+                ideas.innerHTML = "";
+                names.forEach(function (name) {
+                    var b = document.createElement("button");
+                    b.type = "button"; b.className = "idea-chip"; b.textContent = name;
+                    b.addEventListener("click", function () { input.value = name; ideas.innerHTML = ""; checkName(); input.focus(); });
+                    ideas.appendChild(b);
+                });
+            });
+        });
+
+        if (input.value) checkName();
+    })();
+</script>

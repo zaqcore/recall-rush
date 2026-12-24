@@ -58,3 +58,72 @@ The demo notice on the home page also changes from "cleared when the demo goes t
 ### If someone asks you about it
 
 > "The free host wiped its files whenever it slept, so I moved the data to a Postgres database on Neon. I wrote one small module so the same code works with SQLite on my laptop and Postgres online, and I tested every feature on both."
+
+## Stage 2: accounts without an email (December 2026)
+
+### The problem
+
+Your work was tied to one browser. Open Recall Rush on your phone and your laptop's notes weren't there. A leaderboard (coming in Stage 6) also needs names people can trust, and many users are children, so the sign-up had to keep as little personal information as possible.
+
+### The fix
+
+An account is just a **year group, a username and a password**. No email, no real name. Because there's no email to send a reset link to, every account gets a **recovery code** (like `KXFQ-NKBU-YW4N`), shown once. If you forget your password, the code lets you set a new one, and you get a new code.
+
+The first time you visit, Ellie offers three ways in: **Create account**, **Sign in**, or **Try without an account**. Anything you make as a guest moves into your account when you sign up or sign in, so nothing is lost.
+
+### How the code does it
+
+- **`usernames.py`** checks every username: 3 to 16 letters, numbers or `_`, starting with a letter. It turns `1` into `i`, `0` into `o` and so on, then looks for rude words, so `Sh1tHead` is caught. Long rude words are caught anywhere in a name; short ones only as a whole word, so real names like `Scunthorpe` or `Classic99` still work. Names like `Admin` or `Ellie` are saved for the app. **Suggest one** makes names like `BraveOtter42` from a list of adjectives and animals.
+- **`accounts.py`** has the pages: sign up, sign in, sign out, forgot password and the privacy page.
+  - Passwords are never saved as typed. They're **hashed** with scrypt, a slow scrambling recipe that can't be turned back into the password. Signing in hashes what you type and compares the two. Recovery codes are hashed the same way.
+  - Every browser already had a private id that its notes are saved under. An account remembers one of these ids. Signing in on a new device switches that browser to the account's id and moves its guest work across.
+  - Sign-in is protected: 5 wrong tries lock that username for 15 minutes, and 20 wrong tries from one internet connection pause that connection. The error message is the same for a wrong password and an unknown username, so nobody can find out which usernames exist by guessing.
+  - New accounts are limited to 3 a day per browser and 20 a day per internet connection (enough for a class sharing one school connection).
+  - **Cloudflare Turnstile** checks that a person, not a bot, is making the account. It's free and turns on when its two keys are set on Render.
+  - Internet addresses are scrambled before they're saved, and those safety records are cleared after a day or two.
+- **`database.py`** got three new tables: `accounts`, `sign_in_attempts` and `signups`.
+- **The cookie** that remembers you is now `HttpOnly` (page scripts can't read it), `SameSite=Lax` (other websites can't send forms with it) and, online, `Secure` (it only travels over https). Forms sent from another website are also refused, so a trick page can't sign you out or erase your history.
+
+### Keeping usernames safe (added after testing)
+
+While testing, a username like `terroristbomber` got through, because the first word list mostly knew swear words. So usernames now have **two layers**:
+
+1. **A word list** (`usernames.py`), instant, as you type. It covers swearing, sexual words, violence and terrorism, hate and slurs, drugs, self-harm and bullying. It sees through tricks: numbers between letters (`k1ll`), letters stretched three or more times (`fuuuck`), `_` between letters, and words joined together. Some words hide inside harmless ones, so they only count as a whole word (`ass` in `BigAss`, but not in `class`), and a list of harmless words is covered up before checking (`Scunthorpe`, `therapist`, `grapefruit`). Every word in a 77,000-word English dictionary was run through it to find harmless words it blocked by mistake, and those were fixed. Six or more numbers in a row are refused too, as they could be a phone number.
+2. **An AI safety model** (`moderation.py`), when you press Create account. Groq runs `gpt-oss-safeguard-20b`, a model made to follow a written rulebook. Its rulebook says Recall Rush is used by children, lists what isn't allowed (with examples near the line, like `IHateMaths` being fine but `ihategingers` not), and asks for a yes or no answer as JSON. It understands meaning, so it catches what a word list can't. Its free limit is small (3 checks a minute) and separate from the quiz AI. If it's busy, the account is still made, but the name is marked "waiting" and checked again on a later visit. A browser can only have 5 names checked every 10 minutes, so nobody can use up the limit.
+
+If a name fails either layer later on, even an account made before the rules changed, that account is sent to **Pick a new username** before it can do anything else. Its notes and scores stay. The leaderboard (Stage 6) will only show names the AI has passed.
+
+### How it was tested
+
+A new test file checks accounts in about 110 ways: every username rule, every sign-up mistake, the recovery code, a wrong code, the code working only once, locking after 5 tries, the daily limits, the bot check with Cloudflare's official test keys, two people grabbing the same name at the same moment, and forms sent from another website. A browser test then makes accounts the way a person would, in light and dark mode and at phone sizes, and checks there's no sideways scrolling. Every older test was run again on both SQLite and Postgres.
+
+### How to see it working
+
+Open the live site in a private window: you'll see the welcome screen. Make an account, then open the site on your phone and sign in: your notes are there. In Render's **Logs**, a line says where visitors' addresses come from, for example:
+
+```
+Recall Rush reads visitors' addresses from CF-Connecting-IP
+```
+
+### Words worth knowing
+
+| Word | What it means here |
+| --- | --- |
+| Hashing | Scrambling a password one way, so it can be checked but never read back |
+| scrypt | The slow hashing recipe used, which makes guessing passwords very slow |
+| Session cookie | A small signed note in your browser saying who you are. Changing it breaks the signature |
+| Recovery code | A one-time code that replaces "email me a reset link" |
+| Rate limit | A cap on how often something can happen, like 5 sign-in tries in 15 minutes |
+| Bot check | A quick test (Turnstile) that a real person is using the page |
+| Username enumeration | Finding out which usernames exist from the error messages. Using one message for both mistakes stops it |
+| Race condition | Two things happening at the same moment, like two people taking one username. The database's "unique" rule decides who gets it |
+| Content moderation | Checking what people write (here, usernames) against rules before others see it |
+| Safety model | An AI model trained to judge content against a written policy, rather than to chat |
+| Policy | The rulebook given to the safety model: what's allowed, what isn't, and examples |
+| False positive | A harmless name blocked by mistake, like "Scunthorpe". The dictionary test hunts for these |
+
+### If someone asks you about it
+
+> "I added accounts with no email, because most users are students and I wanted to keep as little personal data as possible. Passwords are hashed with scrypt, a recovery code replaces email resets, and usernames go through a filter that catches hidden rude words. To stop people flooding it, there's a Cloudflare bot check, sign-in lockouts and daily limits, and I tested all of it, including two people taking the same name at once."
+
+> "When I tested it, `terroristbomber` got through my first filter, so I added a second layer: an AI safety model with a written policy for a children's site. The word list is instant; the AI understands meaning. If the AI is busy, the name waits and isn't shown publicly until it passes, and any account with a bad name has to change it."

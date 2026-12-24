@@ -52,7 +52,10 @@ She's drawn in code (SVG) and animated with CSS, so she stays sharp at any size.
 - **Keeps your quiz history.** You can review every past quiz and its answers.
 - **Lets you start fresh.** Erase your progress (your quiz history stays) or your whole quiz history. Ellie asks "Are you sure?" first, and your notes are never erased.
 - **Light and dark mode.** It follows your device, and a Light / Dark switch in the top bar remembers your choice.
-- **Keeps your data private.** Each visitor gets an anonymous ID, so nobody else can see your notes, quizzes or progress. There are no accounts and no names.
+- **Accounts without an email.** Pick your year group, a username and a password. There's no email or real name, and a one-time recovery code gets you back in if you forget your password. Or tap "Try without an account" and make one later: what you did as a guest moves into it.
+- **Safe usernames, checked twice.** A word list checks names as you type: swearing, sexual words, violence and terrorism, hate, drugs, self-harm and bullying, even when hidden (`k1ll`, `fuuuck`, `terroristbomber`), plus long numbers that could be a phone number. Then, when you press Create account, Groq's safety model `gpt-oss-safeguard-20b` judges the name against a written rulebook for a site used by children. If the AI is busy, the name waits and is checked again later. Any account whose name fails, even an old one, must pick a new name before carrying on. "Suggest one" offers made-up names like BraveOtter42.
+- **Protected sign-ins.** Passwords are stored scrambled (scrypt). Five wrong tries lock a username for 15 minutes, new accounts are limited per device and per connection each day, and a Cloudflare Turnstile bot check guards sign-up.
+- **Keeps your data private.** Your notes, quizzes and progress are only shown to you. The [privacy page](https://recall-rush.onrender.com/privacy) says in plain words what's kept.
 
 ## How it works
 
@@ -67,6 +70,7 @@ flowchart LR
     G --> H[Check every page and video<br/>live visit and YouTube oEmbed]
     H --> I[Results and Progress pages]
     E --> S[(Saved: Postgres on Neon online,<br/>SQLite on your computer)]
+    U[Your account<br/>username and hashed password] --> S
 ```
 
 ## How the revision links are checked
@@ -97,6 +101,7 @@ Links are saved for each set of notes, so each topic is only searched once.
 - **Search:** Tavily Search API, limited to trusted domains
 - **Video checks:** YouTube oEmbed, which needs no key
 - **File reading:** pdfplumber, python-docx, python-pptx
+- **Accounts:** Flask's signed session cookie, Werkzeug's scrypt password hashing, and Cloudflare Turnstile as the free bot check
 - **Frontend:** HTML, CSS and a little JavaScript, with Jinja2 templates and no frameworks. Colours are CSS variables with a light and a dark set, and every text colour passes the WCAG AA contrast check (4.5:1).
 
 ## Run it yourself
@@ -117,7 +122,7 @@ TAVILY_API_KEY=your-tavily-key
 SECRET_KEY=any-long-random-text
 ```
 
-The app saves everything to a file called `revision_tool.db`. To use Postgres instead, as the live demo does with Neon, add a fourth line, `DATABASE_URL=your-postgres-connection-string`.
+The app saves everything to a file called `revision_tool.db`. To use Postgres instead, as the live demo does with Neon, add a line `DATABASE_URL=your-postgres-connection-string`. To turn on the bot check on sign-up, add `TURNSTILE_SITE_KEY` and `TURNSTILE_SECRET_KEY` from a free Cloudflare Turnstile widget; without them, sign-up works with no bot check.
 
 You can make a random `SECRET_KEY` with `py -c "import secrets; print(secrets.token_hex(32))"`. Never commit `.env`; it is already listed in `.gitignore`.
 
@@ -138,7 +143,11 @@ On Mac or Linux, use `python3` instead of `py`.
 ## Project structure
 
 ```
-app.py                  all the server code
+app.py                  the server: notes, quizzes, links, progress
+accounts.py             create account, sign in and out, recovery codes, limits, bot check
+usernames.py            username rules, the word filter and name ideas
+moderation.py           the AI safety check on usernames, with its written policy
+tools/try_name_check.py try the AI username check with your own key
 database.py             saving and loading: SQLite on your computer, Postgres online
 templates/
   base.html             shared layout, colours (light and dark) and styles
@@ -155,6 +164,14 @@ templates/
   _quiz_setup.html      the quiz setup popup
   _erase.html           Erase buttons and their "Are you sure?" popup
   erase.html            the same question as a page, for browsers without JavaScript
+  welcome.html          first visit: Create account, Sign in or Try without an account
+  signup.html           create an account, with a live username check
+  signin.html           sign in
+  forgot.html           new password with your recovery code
+  recovery_code.html    shows your recovery code once
+  privacy.html          what Recall Rush keeps, in plain words
+  choose_username.html  pick a new name if yours breaks the rules
+  _username_script.html the live username check and Suggest one
 docs/how-it-works.md    plain-English notes on how each part was built
 docs/screenshots/       pictures for this README
 docs/ellie-expressions.svg   Ellie, the animated mascot
@@ -164,7 +181,10 @@ requirements.txt        Python packages
 ## What's next
 
 - Save edits made to the revision notes
-- Daily streaks, nickname-only accounts and a leaderboard
+- Optional Google sign-in for 13 and over
+- A profile menu with settings and accessibility options (colour-blind colours, bigger text, a dyslexia-friendly font)
+- Points, daily streaks and a weekly leaderboard
+- Ellie's revision help: how long to revise each topic, memory tricks and a revise-again schedule
 
 ## How I built this
 
