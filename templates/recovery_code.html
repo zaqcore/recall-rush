@@ -1,0 +1,58 @@
+{% extends "base.html" %}
+{% import "_ellie.html" as e %}
+
+{% block title %}Save your recovery code - Recall Rush{% endblock %}
+
+{% block content %}
+<section class="card auth">
+    <div class="auth-head">
+        {{ e.ellie("write", 110) }}
+        <div>
+            {% if new_account %}
+            <h1>You're in, {{ account.username }}!</h1>
+            <p>One last thing: save your recovery code.</p>
+            {% else %}
+            <h1>Password changed</h1>
+            <p>Your old recovery code won't work now. Here's your new one.</p>
+            {% endif %}
+        </div>
+    </div>
+
+    <p class="recovery-code" id="code">{{ code }}</p>
+    <div class="actions" style="margin: 0 0 18px; justify-content: center;">
+        <button type="button" class="btn btn-secondary btn-small" id="copy" hidden>Copy code</button>
+    </div>
+
+    <p>If you ever forget your password, this code is the only way back in, because Recall Rush doesn't ask for your email. Write it down or take a screenshot, and keep it somewhere safe. Each code works once.</p>
+    <p class="muted small">You'll only see it on this page. Nobody at Recall Rush can look it up for you: it's stored scrambled.</p>
+
+    <label class="check-line"><input type="checkbox" id="saved"> I've saved my recovery code</label>
+    <div class="actions">
+        <a class="btn" href="/" id="continue">Start revising</a>
+    </div>
+</section>
+{% endblock %}
+
+{% block scripts %}
+<script>
+    (function () {
+        var copy = document.getElementById("copy"), code = document.getElementById("code").textContent.trim();
+        copy.hidden = false;
+        copy.addEventListener("click", function () {
+            function picked() {
+                var range = document.createRange(); range.selectNodeContents(document.getElementById("code"));
+                var sel = window.getSelection(); sel.removeAllRanges(); sel.addRange(range);
+                copy.textContent = "Selected: press copy";
+            }
+            if (!navigator.clipboard) return picked();
+            navigator.clipboard.writeText(code).then(function () { copy.textContent = "Copied!"; }, picked);
+        });
+        // Continue only once they've ticked the box
+        var box = document.getElementById("saved"), go = document.getElementById("continue");
+        function update() { go.setAttribute("aria-disabled", String(!box.checked)); go.classList.toggle("is-off", !box.checked); }
+        go.addEventListener("click", function (ev) { if (!box.checked) { ev.preventDefault(); box.focus(); } });
+        box.addEventListener("change", update);
+        update();
+    })();
+</script>
+{% endblock %}

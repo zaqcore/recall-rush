@@ -20,10 +20,27 @@ from database import DATABASE, close_open_dbs, get_db, using_postgres
 from pptx import Presentation
 
 load_dotenv()
+import accounts   # after load_dotenv, so it can read the bot-check keys from .env
+
+ONLINE = os.getenv("RENDER") == "true"   # Render sets this on its servers
 
 app = Flask(__name__)
-app.secret_key = os.getenv("SECRET_KEY", "fallback-dev-key")
+app.secret_key = os.getenv("SECRET_KEY", "")
+if not app.secret_key:
+    if ONLINE:
+        # Without a secret, anyone could fake a sign-in cookie. A random one is safe:
+        # everyone is just signed out when the server restarts.
+        print("WARNING: SECRET_KEY is not set, so sign-ins only last until the server restarts", flush=True)
+        app.secret_key = secrets.token_hex(32)
+    else:
+        app.secret_key = "fallback-dev-key"   # fine on your own laptop
 app.permanent_session_lifetime = timedelta(days=365)  # remember the visitor for a year
+app.config.update(
+    SESSION_COOKIE_HTTPONLY=True,     # page scripts can't read the sign-in cookie
+    SESSION_COOKIE_SAMESITE="Lax",    # other websites can't send forms with it
+    SESSION_COOKIE_SECURE=ONLINE,     # online it only travels over https
+)
+app.register_blueprint(accounts.bp)
 
 API_KEY = os.getenv("GROQ_API_KEY")
 API_URL = "https://api.groq.com/openai/v1/chat/completions"
@@ -57,6 +74,8 @@ LEVELS = {
     "alevel": "A-level / BTEC",
     "uni": "University",
 }
+
+app.config["YEAR_GROUPS"] = LEVELS   # the sign-up page offers the same year groups
 
 # How the learner likes to learn (chosen on the home page). It decides which kinds
 # of resource come first. Weak topics always get a mix, because mixing formats helps.
@@ -170,6 +189,14 @@ class AIBusyError(Exception):
 # ---------------------------------------------------------------- visitors
 
 @app.before_request
+def block_other_sites():
+    """Browsers say where a form came from. Refuse forms sent from another website
+    (so a trick page can't sign you out or erase your history)."""
+    if request.method == "POST" and request.headers.get("Sec-Fetch-Site") == "cross-site":
+        abort(403)
+
+
+@app.before_request
 def ensure_visitor():
     """Give every browser its own private id, so visitors never see each other's data."""
     if "uid" not in session:
@@ -205,6 +232,7 @@ def inject_settings():
         "difficulties": DIFFICULTIES,
         "online_demo": os.getenv("RENDER") == "true",
         "data_kept": using_postgres(),   # saved in Neon, so it lasts when the demo sleeps
+        **accounts.template_values(),    # who's signed in, for the badge at the top
     }
 
 
@@ -1071,6 +1099,8 @@ def extract_text(file):
 
 @app.route("/")
 def index():
+    if accounts.needs_welcome():
+        return render_template("welcome.html")
     return render_template("index.html")
 
 
@@ -1133,6 +1163,11 @@ def save_settings():
     session.permanent = True  # keep them after the browser closes
     if level in LEVELS:
         session["level"] = level
+        if session.get("account_id"):   # remember it on the account too, for other devices
+            db = get_db()
+            db.execute("UPDATE accounts SET year_group = ? WHERE id = ?", (level, session["account_id"]))
+            db.commit()
+            db.close()
     if style in STYLES:
         session["style"] = style
     if request.headers.get("X-Requested-With") == "fetch":

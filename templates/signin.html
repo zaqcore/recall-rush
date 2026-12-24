@@ -1,0 +1,56 @@
+{% extends "base.html" %}
+{% import "_ellie.html" as e %}
+
+{% block title %}Sign in - Recall Rush{% endblock %}
+
+{% block content %}
+<section class="card auth">
+    <div class="auth-head">
+        {{ e.ellie("happy", 96) }}
+        <div>
+            <h1>Welcome back!</h1>
+            <p>Sign in to see your notes and scores.</p>
+        </div>
+    </div>
+
+    {% if error %}<p class="error-box" role="alert">{{ error }}</p>{% endif %}
+
+    <form action="/signin" method="POST">
+        <div class="field">
+            <label class="field-label" for="username">Username</label>
+            <input class="text-input" type="text" id="username" name="username" value="{{ username }}" required maxlength="16"
+                   autocomplete="username" autocapitalize="off" spellcheck="false" {% if not username %}autofocus{% endif %}>
+        </div>
+        <div class="field">
+            <label class="field-label" for="password">Password</label>
+            <div class="field-row">
+                <input class="text-input" type="password" id="password" name="password" required maxlength="128"
+                       autocomplete="current-password" {% if username %}autofocus{% endif %}>
+                <button type="button" class="btn btn-secondary btn-small" data-show="password" hidden>Show</button>
+            </div>
+        </div>
+        <div class="actions">
+            <button type="submit" class="btn">Sign in</button>
+            <a href="/forgot">Forgot your password?</a>
+        </div>
+    </form>
+
+    <div class="auth-foot">
+        <p>New here? <a href="/signup">Create an account</a></p>
+    </div>
+</section>
+{% endblock %}
+
+{% block scripts %}
+<script>
+    document.querySelectorAll("[data-show]").forEach(function (b) {
+        var field = document.getElementById(b.dataset.show);
+        b.hidden = false;
+        b.addEventListener("click", function () {
+            var showing = field.type === "text";
+            field.type = showing ? "password" : "text";
+            b.textContent = showing ? "Show" : "Hide";
+        });
+    });
+</script>
+{% endblock %}

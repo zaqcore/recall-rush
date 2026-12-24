@@ -1,0 +1,28 @@
+{% extends "base.html" %}
+{% import "_ellie.html" as e %}
+
+{% block title %}Recall Rush - Revise from your own notes{% endblock %}
+
+{% block content %}
+<section class="hero">
+    <div class="hero-text">
+        <span class="pill pill-reward">Hi! I'm Ellie, let's get started!</span>
+        <h1>Revise from your own notes</h1>
+        <p class="hero-sub">Turn your notes or slides into simple revision notes, a quiz made just for you, and checked links to the best revision sites.</p>
+        <div class="welcome-actions">
+            <a class="btn" href="/signup">Create account</a>
+            <a class="btn btn-secondary" href="/signin">Sign in</a>
+            <form action="/guest" method="POST"><button type="submit" class="link-button">Try without an account</button></form>
+        </div>
+    </div>
+    <div class="hero-art">{{ e.ellie("happy", 230, "Ellie, the Recall Rush elephant, smiling") }}</div>
+</section>
+
+<ul class="perks" aria-label="Why make an account">
+    <li><strong>No email needed</strong><span>Just a username, your year group and a password.</span></li>
+    <li><strong>Your work, anywhere</strong><span>Sign in on any phone or computer to see your notes and scores.</span></li>
+    <li><strong>Nothing is lost</strong><span>Tried it first? What you made moves into your account.</span></li>
+</ul>
+
+<p class="muted small" style="margin-top: 22px;"><a href="/privacy">What Recall Rush keeps about you</a></p>
+{% endblock %}

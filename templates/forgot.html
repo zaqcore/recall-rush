@@ -1,0 +1,48 @@
+{% extends "base.html" %}
+{% import "_ellie.html" as e %}
+
+{% block title %}Forgot your password - Recall Rush{% endblock %}
+
+{% block content %}
+<section class="card auth">
+    <div class="auth-head">
+        {{ e.ellie("search", 96) }}
+        <div>
+            <h1>Forgot your password?</h1>
+            <p>Use the recovery code you saved when you made your account.</p>
+        </div>
+    </div>
+
+    {% if error %}<p class="error-box" role="alert">{{ error }}</p>{% endif %}
+
+    <form action="/forgot" method="POST">
+        <div class="field">
+            <label class="field-label" for="username">Username</label>
+            <input class="text-input" type="text" id="username" name="username" value="{{ username }}" required maxlength="16"
+                   autocomplete="username" autocapitalize="off" spellcheck="false">
+        </div>
+        <div class="field">
+            <label class="field-label" for="code">Recovery code</label>
+            <input class="text-input" type="text" id="code" name="code" required maxlength="20" autocomplete="off"
+                   autocapitalize="characters" spellcheck="false" placeholder="XXXX-XXXX-XXXX" aria-describedby="code-hint">
+            <p class="hint" id="code-hint">12 letters and numbers. The dashes don't matter.</p>
+        </div>
+        <div class="field">
+            <label class="field-label" for="password">New password</label>
+            <input class="text-input" type="password" id="password" name="password" required minlength="8" maxlength="128" autocomplete="new-password">
+        </div>
+        <div class="field">
+            <label class="field-label" for="confirm">Type it again</label>
+            <input class="text-input" type="password" id="confirm" name="confirm" required minlength="8" maxlength="128" autocomplete="new-password">
+        </div>
+        <div class="actions">
+            <button type="submit" class="btn">Change password</button>
+        </div>
+    </form>
+
+    <div class="auth-foot">
+        <p>Lost your recovery code too? We can't get you back in, because we don't keep an email to check who you are. You can <a href="/signup">make a new account</a>.</p>
+        <p><a href="/signin">Back to sign in</a></p>
+    </div>
+</section>
+{% endblock %}

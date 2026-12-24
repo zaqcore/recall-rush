@@ -100,10 +100,31 @@
         html.js .theme-switch { display: inline-flex; }
         .theme-switch button { border: 0; background: transparent; color: var(--muted); font: 600 0.82rem/1 Inter, sans-serif; padding: 9px 14px; border-radius: 99px; cursor: pointer; }
         .theme-switch button[aria-pressed="true"] { background: var(--surface); color: var(--ink); box-shadow: 0 2px 0 var(--line); }
+        /* Signed in: a round badge with your initial and a small menu. Not signed in: a Sign in link */
+        .account { position: relative; }
+        .account summary { list-style: none; cursor: pointer; width: 42px; height: 42px; border-radius: 50%; background: var(--primary); color: var(--on-primary); display: grid; place-items: center; font: 600 1.15rem/1 Fredoka, Inter, sans-serif; box-shadow: 0 3px 0 var(--primary-edge); }
+        .account summary::-webkit-details-marker { display: none; }
+        .account summary:hover { filter: brightness(1.07); }
+        .account[open] summary { box-shadow: 0 0 0 4px var(--primary-soft), 0 3px 0 var(--primary-edge); }
+        .account-menu { position: absolute; right: 0; top: calc(100% + 10px); z-index: 30; width: max-content; min-width: 230px; max-width: calc(100vw - 32px); background: var(--surface); border: 1.5px solid var(--line); border-radius: 18px; padding: 16px; box-shadow: 0 14px 34px rgba(4, 8, 18, 0.18); }
+        .account-menu .who { margin: 0; font-weight: 700; overflow-wrap: anywhere; }
+        .account-menu .who-sub { margin: 0 0 14px; font-size: 0.85rem; color: var(--muted); }
+        .account-menu form { margin: 0; }
+        .account-menu .btn { width: 100%; }
+        .sign-in-link { display: inline-flex; align-items: center; min-height: 42px; padding: 0 16px; border-radius: 99px; font-weight: 700; text-decoration: none; color: var(--link); box-shadow: inset 0 0 0 2px var(--line); white-space: nowrap; }
+        .sign-in-link:hover { background: var(--soft); }
         @media (max-width: 640px) {
-            /* Phones: logo and Light / Dark on the first row, the pages underneath */
+            /* Phones: logo and Light / Dark on the first row; the pages and your badge underneath */
             .theme-switch { order: 2; margin-left: auto; }
-            .site-nav { order: 3; width: 100%; margin-left: -14px; }
+            .site-nav { order: 3; flex: 1 1 auto; margin-left: -10px; }
+            .site-nav a { padding: 9px 10px; }
+            .account, .sign-in-link { order: 4; }
+        }
+        @media (max-width: 400px) {
+            /* Small phones: a little tighter, so the pages and Sign in still share one row */
+            .site-header .inner { column-gap: 10px; }
+            .site-nav a { padding: 9px 8px; }
+            .sign-in-link { min-height: 38px; padding: 0 12px; font-size: 0.92rem; }
         }
 
         main { max-width: 1000px; margin: 0 auto; padding: 40px max(20px, env(safe-area-inset-right, 0px)) 88px max(20px, env(safe-area-inset-left, 0px)); }
@@ -128,6 +149,7 @@
         .btn-small { min-height: 44px; padding: 0 18px; font-size: 0.95rem; }
         .btn[disabled] { opacity: 0.75; cursor: wait; transform: none; }
         .btn[hidden] { display: none; }
+        .btn.is-off { opacity: 0.55; }
         .actions { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; margin-top: 26px; }
         .actions form { margin: 0; }
 
@@ -175,6 +197,47 @@
         #drop-zone:hover, #drop-zone.dragover { background: var(--primary-soft); }
         #drop-zone p { margin: 0 0 6px; }
         #file-name { font-weight: 700; color: var(--link); }
+
+        /* Accounts: welcome, sign up, sign in */
+        .text-input { display: block; width: 100%; min-height: 52px; padding: 12px 16px; font: inherit; color: var(--ink); background: var(--surface); border: 2px solid var(--line); border-radius: 14px; }
+        .text-input:focus { border-color: var(--primary); outline: none; }
+        .text-input[aria-invalid="true"] { border-color: var(--wrong); }
+        .auth { max-width: 620px; margin-left: auto; margin-right: auto; }
+        .auth-head { display: flex; align-items: center; gap: 16px; margin-bottom: 8px; }
+        .auth-head .mx { flex-shrink: 0; }
+        .auth-head > div { min-width: 0; }
+        .auth-head h1 { margin: 0; font-size: clamp(1.7rem, 4.4vw, 2.2rem); }
+        .auth-head p { margin: 4px 0 0; color: var(--muted); }
+        .field { margin-top: 22px; }
+        .field .hint { margin: 8px 0 0; }
+        .field-row { display: flex; gap: 10px; align-items: center; }
+        .field-row .text-input { flex: 1; min-width: 0; }
+        .field-row .btn { flex-shrink: 0; margin-bottom: 0; }
+        .name-check { margin: 8px 0 0; font-size: 0.92rem; font-weight: 600; min-height: 1.4em; }
+        .name-check.good { color: var(--right); }
+        .name-check.bad { color: var(--wrong); }
+        .ideas { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+        .ideas:empty { margin: 0; }
+        .idea-chip { border: 0; cursor: pointer; min-height: 40px; padding: 0 16px; border-radius: 99px; background: var(--soft); color: var(--link); font: 600 0.95rem/1 Inter, sans-serif; box-shadow: inset 0 0 0 2px var(--line); }
+        .idea-chip:hover { box-shadow: inset 0 0 0 2px var(--primary); }
+        .auth .error-box { margin: 18px 0 0; }
+        .auth .actions { margin-top: 28px; }
+        .auth-foot { margin: 22px 0 0; padding-top: 18px; border-top: 1.5px solid var(--line); color: var(--muted); }
+        .auth-foot p { margin: 0 0 6px; }
+        .link-button { border: 0; background: none; padding: 0; font: inherit; font-weight: 700; color: var(--link); text-decoration: underline; cursor: pointer; }
+        .recovery-code { margin: 20px 0; padding: 22px 12px; text-align: center; border: 2.5px dashed var(--primary); border-radius: 18px; background: var(--soft); color: var(--ink); font: 700 clamp(1.5rem, 7vw, 2.3rem)/1.2 ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace; letter-spacing: 0.08em; overflow-wrap: anywhere; user-select: all; }
+        .check-line { display: flex; gap: 12px; align-items: flex-start; margin: 18px 0 0; font-weight: 600; cursor: pointer; }
+        .check-line input { width: 22px; height: 22px; margin: 2px 0 0; flex-shrink: 0; accent-color: var(--primary); }
+        .welcome-actions { display: flex; flex-wrap: wrap; gap: 12px 14px; align-items: center; margin-top: 26px; }
+        .welcome-actions form { margin: 0; }
+        .perks { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; margin: 0; padding: 0; list-style: none; }
+        .perks li { background: var(--soft); border-radius: 18px; padding: 16px 18px; min-width: 0; }
+        .perks strong { display: block; font: 600 1.1rem/1.25 Fredoka, Inter, sans-serif; margin-bottom: 4px; }
+        .perks span { color: var(--muted); font-size: 0.94rem; }
+        @media (max-width: 720px) { .perks { grid-template-columns: minmax(0, 1fr); } }
+        .prose h2 { margin-top: 28px; }
+        .prose ul { padding-left: 22px; margin: 0 0 0.8em; }
+        .prose li { margin-bottom: 6px; }
 
         /* Notes page */
         .hint { color: var(--muted); font-size: 0.9rem; }
@@ -389,7 +452,7 @@
         @keyframes tremble{0%,100%{transform:translateX(0)}25%{transform:translateX(-1.2px)}75%{transform:translateX(1.2px)}}
         @keyframes dart{0%,30%{transform:translate(-5px,4px)}36%,64%{transform:translate(5px,4px)}70%,100%{transform:translate(-5px,4px)}}
         @keyframes slide{0%,15%{opacity:0;transform:translateY(-4px)}25%{opacity:1;transform:translateY(0)}75%{opacity:1;transform:translateY(14px)}90%,100%{opacity:0;transform:translateY(18px)}}
-        @keyframes fall{0%,40%{opacity:0;transform:translateY(-6px)}50%{opacity:1;transform:translateY(0)}100%{opacity:0;transform:translateY(16px)}}
+        @keyframes crumbfall{0%,40%{opacity:0;transform:translateY(-6px)}50%{opacity:1;transform:translateY(0)}100%{opacity:0;transform:translateY(16px)}}
         .mx .sh{transform-origin:center;animation:shad 3s ease-in-out infinite}.mx .ear-l{transform-origin:100% 35%}.mx .ear-r{transform-origin:0% 35%}.mx .eyes{transform-origin:center}
         .mx.happy .body,.mx.think .body{animation:float 3s ease-in-out infinite}.mx.happy .eyes,.mx.encourage .eyes{animation:blink 4s infinite}
         .mx.happy .ear-l{animation:flapL 2.6s ease-in-out infinite}.mx.happy .ear-r{animation:flapR 2.6s ease-in-out infinite}
@@ -410,7 +473,7 @@
         .mx.search .mag,.mx.search .trunk,.mx.search .trunk-o{transform-box:view-box;transform-origin:120px 122px;animation:sweep 4s ease-in-out infinite}.mx.search .pupils{animation:seek 4s ease-in-out infinite}.mx.search .body{transform-origin:50% 100%;animation:lean 4s ease-in-out infinite}.mx.search .huh{transform-origin:50% 100%;animation:huh 4s infinite}
         .mx.grow .body{animation:float 3.4s ease-in-out infinite}.mx.grow .pupils{animation:watch 4.5s ease-in-out infinite}.mx.grow .cb{transform-origin:50% 100%}.mx.grow .cb1{animation:rise1 4.5s ease-out infinite}.mx.grow .cb2{animation:rise2 4.5s ease-out infinite}.mx.grow .cb3{animation:rise3 4.5s ease-out infinite}
         .mx.erase .rub,.mx.erase .trunk,.mx.erase .trunk-o{transform-box:view-box;transform-origin:120px 122px;animation:jitter .6s ease-in-out infinite}.mx.erase .body{animation:tremble .35s linear infinite}.mx.erase .pupils{animation:dart 2.6s ease-in-out infinite}
-        .mx.erase .drop{animation:slide 2.6s ease-in infinite}.mx.erase .crumb{animation:fall 1.8s ease-in infinite}.mx.erase .cr2{animation-delay:.6s}.mx.erase .cr3{animation-delay:1.2s}
+        .mx.erase .drop{animation:slide 2.6s ease-in infinite}.mx.erase .crumb{animation:crumbfall 1.8s ease-in infinite}.mx.erase .cr2{animation-delay:.6s}.mx.erase .cr3{animation-delay:1.2s}
         .mx.grow .cstar{transform-origin:center;animation:starpop 4.5s infinite}.mx.grow .ear-l{animation:flapL 2.4s ease-in-out infinite}.mx.grow .ear-r{animation:flapR 2.4s ease-in-out infinite}.mx.scan .d1,.mx.scan .d2,.mx.scan .d3{animation:dot 1.2s ease-in-out infinite}.mx.scan .d2{animation-delay:.15s}.mx.scan .d3{animation-delay:.3s}
         .mx.still *,.mx.settled *{animation:none!important}
         @media (prefers-reduced-motion: reduce){.mx *{animation:none!important}}
@@ -430,6 +493,18 @@
                 <button type="button" data-theme-choice="light" aria-pressed="false">Light</button>
                 <button type="button" data-theme-choice="dark" aria-pressed="false">Dark</button>
             </div>
+            {% if account %}
+            <details class="account">
+                <summary aria-label="Your account: {{ account.username }}" title="{{ account.username }}">{{ account.initial }}</summary>
+                <div class="account-menu">
+                    <p class="who">{{ account.username }}</p>
+                    <p class="who-sub">{{ level_label or "No year group chosen yet" }}</p>
+                    <form action="/signout" method="POST"><button type="submit" class="btn btn-secondary btn-small">Sign out</button></form>
+                </div>
+            </details>
+            {% elif request.path not in ("/signin", "/signup", "/forgot") %}
+            <a class="sign-in-link" href="/signin">Sign in</a>
+            {% endif %}
         </div>
     </header>
 
@@ -458,6 +533,16 @@
     </div>
 
     <script>
+        // Account menu: closes when you click somewhere else or press Escape
+        (function () {
+            var menu = document.querySelector("details.account");
+            if (!menu) return;
+            document.addEventListener("click", function (ev) { if (menu.open && !menu.contains(ev.target)) menu.open = false; });
+            document.addEventListener("keydown", function (ev) {
+                if (ev.key === "Escape" && menu.open) { menu.open = false; menu.querySelector("summary").focus(); }
+            });
+        })();
+
         // Light / Dark switch: remembered in this browser only
         (function () {
             var root = document.documentElement;
