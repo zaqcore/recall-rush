@@ -1,5 +1,6 @@
 {% extends "base.html" %}
 {% import "_ellie.html" as e %}
+{% import "_erase.html" as er %}
 
 {% block title %}Quiz history - Recall Rush{% endblock %}
 
@@ -10,6 +11,8 @@
         <p class="page-sub">Open any quiz to see your answers, tips and revision links.</p>
     </div>
 </div>
+
+{% if erased %}<p class="notice cleared" role="status">{{ erase.done }}</p>{% endif %}
 
 {% if attempts %}
     {% for a in attempts %}
@@ -25,12 +28,14 @@
     {% endfor %}
 {% else %}
     <section class="card empty-state">
-        {{ e.ellie("happy", 110) }}
-        <p>No quizzes yet. Add some notes and let Ellie test you!</p>
+        {{ e.ellie("search", 150, "Ellie searching with a magnifying glass") }}
+        <p>Ellie looked everywhere, but there are no quizzes yet. Add some notes and she'll make you one!</p>
     </section>
 {% endif %}
 
 <div class="actions">
     <a class="btn" href="/">Add notes</a>
+    {% if attempts %}{{ er.button(erase) }}{% endif %}
 </div>
+{% if attempts %}{{ er.popup(erase) }}{% endif %}
 {% endblock %}

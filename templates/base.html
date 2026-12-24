@@ -45,6 +45,7 @@
             --revise-soft: #FFF6D6;  --revise-ink: #7A5300;  --revise-bar: #F2B01E;
             --right: #16733C;        --right-soft: #E6F6EC;
             --wrong: #B42D2D;        --wrong-soft: #FDECEC;
+            --wrong-edge: #8A1F1F;   --on-wrong: #FFFFFF;     /* the Erase buttons */
             --focus: #2F6FEB;
             --overlay: rgba(23, 32, 54, 0.55);
             color-scheme: light;
@@ -56,7 +57,7 @@
                 --primary: #7FA6F5; --primary-edge: #5D86DC; --on-primary: #172036; --primary-soft: #24365E; --link: #A3BFF8;
                 --reward-soft: #7D4E0F; --reward-ink: #FFD7A3; --reward-glow: #B8650C;
                 --revise-soft: #3D3312; --revise-ink: #FFD66B; --revise-bar: #FFC233;
-                --right: #5BD08A; --right-soft: #173A28; --wrong: #FF8A8A; --wrong-soft: #43201F;
+                --right: #5BD08A; --right-soft: #173A28; --wrong: #FF8A8A; --wrong-soft: #43201F; --wrong-edge: #C95F5F; --on-wrong: #172036;
                 --focus: #A3BFF8; --overlay: rgba(4, 8, 18, 0.7);
                 color-scheme: dark;
             }
@@ -67,7 +68,7 @@
             --primary: #7FA6F5; --primary-edge: #5D86DC; --on-primary: #172036; --primary-soft: #24365E; --link: #A3BFF8;
             --reward-soft: #7D4E0F; --reward-ink: #FFD7A3; --reward-glow: #B8650C;
             --revise-soft: #3D3312; --revise-ink: #FFD66B; --revise-bar: #FFC233;
-            --right: #5BD08A; --right-soft: #173A28; --wrong: #FF8A8A; --wrong-soft: #43201F;
+            --right: #5BD08A; --right-soft: #173A28; --wrong: #FF8A8A; --wrong-soft: #43201F; --wrong-edge: #C95F5F; --on-wrong: #172036;
             --focus: #A3BFF8; --overlay: rgba(4, 8, 18, 0.7);
             color-scheme: dark;
         }
@@ -298,6 +299,21 @@
         .attempt-score { flex-shrink: 0; font: 600 1.5rem/1 Fredoka, Inter, sans-serif; color: var(--link); }
         @media (max-width: 480px) { .attempt { flex-wrap: wrap; } }
 
+        /* Erase buttons and their "Are you sure?" question */
+        .btn-danger { background: var(--surface); color: var(--wrong); box-shadow: inset 0 0 0 2px var(--wrong), 0 4px 0 var(--wrong-edge); }
+        .btn-danger:hover { filter: none; background: var(--wrong-soft); }
+        .btn-danger:active { box-shadow: inset 0 0 0 2px var(--wrong), 0 1px 0 var(--wrong-edge); }
+        .btn-danger-solid { background: var(--wrong); color: var(--on-wrong); box-shadow: 0 4px 0 var(--wrong-edge); }
+        .btn-danger-solid:active { box-shadow: 0 1px 0 var(--wrong-edge); }
+        .erase-box { text-align: center; padding: 26px 24px 28px; }
+        .erase-box .mx { display: block; margin: 0 auto 10px; }
+        .erase-box h2 { margin: 0 0 8px; }
+        .erase-box p { color: var(--muted); margin: 0 auto 6px; max-width: 36ch; }
+        .erase-box .erase-warn { color: var(--wrong); font-weight: 700; }
+        .erase-actions { display: flex; flex-wrap: wrap; gap: 12px; justify-content: center; margin: 20px 0 0; }
+        .erase-page { max-width: 520px; margin: 0 auto; }
+        .notice.cleared { background: var(--right-soft); color: var(--ink); font-weight: 600; }
+
         /* Quiz setup popup */
         .quiz-setup { border: none; border-radius: 24px; padding: 0; width: min(460px, calc(100vw - 32px)); background: var(--surface); color: var(--ink); box-shadow: 0 20px 60px rgba(0, 0, 0, 0.35); }
         .quiz-setup::backdrop { background: var(--overlay); }
@@ -324,7 +340,7 @@
         @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
 
         /* Ellie's moves (same as the mascot canvas) */
-        .mx .body,.mx .sh,.mx .ear-l,.mx .ear-r,.mx .eyes,.mx .pupils,.mx .b1,.mx .b2,.mx .b3,.mx .cf,.mx .spark,.mx .heart,.mx .trunk,.mx .trunk-o,.mx .glow,.mx .bolt,.mx .ex,.mx .sk,.mx .tk,.mx .d1,.mx .d2,.mx .d3,.mx .flip,.mx .pen,.mx .wl,.mx .glint,.mx .rpen,.mx .mt{transform-box:fill-box}
+        .mx .body,.mx .sh,.mx .ear-l,.mx .ear-r,.mx .eyes,.mx .pupils,.mx .b1,.mx .b2,.mx .b3,.mx .cf,.mx .spark,.mx .heart,.mx .trunk,.mx .trunk-o,.mx .glow,.mx .bolt,.mx .ex,.mx .sk,.mx .tk,.mx .d1,.mx .d2,.mx .d3,.mx .flip,.mx .pen,.mx .wl,.mx .glint,.mx .rpen,.mx .mt,.mx .mag,.mx .huh,.mx .cb,.mx .cstar,.mx .rub,.mx .drop,.mx .crumb{transform-box:fill-box}
         @keyframes float{0%,100%{transform:translateY(0)}50%{transform:translateY(-6px)}}
         @keyframes shad{0%,100%{transform:scaleX(1)}50%{transform:scaleX(.85)}}
         @keyframes blink{0%,44%,52%,100%{transform:scaleY(1)}48%{transform:scaleY(.1)}}
@@ -360,6 +376,20 @@
         @keyframes mt1{0%,0%{stroke-dashoffset:100;opacity:1}18%,84%{stroke-dashoffset:0;opacity:1}92%,100%{stroke-dashoffset:0;opacity:0}}
         @keyframes mt2{0%,26%{stroke-dashoffset:100;opacity:1}44%,84%{stroke-dashoffset:0;opacity:1}92%,100%{stroke-dashoffset:0;opacity:0}}
         @keyframes mt3{0%,52%{stroke-dashoffset:100;opacity:1}70%,84%{stroke-dashoffset:0;opacity:1}92%,100%{stroke-dashoffset:0;opacity:0}}
+        @keyframes sweep{0%,8%{transform:rotate(9deg)}38%,52%{transform:rotate(-12deg)}84%,100%{transform:rotate(9deg)}}
+        @keyframes seek{0%,8%{transform:translate(-5px,3px)}38%,52%{transform:translate(6px,4px)}84%,100%{transform:translate(-5px,3px)}}
+        @keyframes lean{0%,8%{transform:rotate(-3deg)}38%,52%{transform:rotate(3deg)}84%,100%{transform:rotate(-3deg)}}
+        @keyframes huh{0%,52%{opacity:0;transform:translateY(8px) scale(.4)}60%{opacity:1;transform:translateY(-3px) scale(1.1)}66%,80%{opacity:1;transform:translateY(0) scale(1)}88%,100%{opacity:0;transform:translateY(0) scale(1)}}
+        @keyframes rise1{0%,6%{transform:scaleY(0)}20%,80%{transform:scaleY(1)}92%,100%{transform:scaleY(0)}}
+        @keyframes rise2{0%,20%{transform:scaleY(0)}34%,80%{transform:scaleY(1)}92%,100%{transform:scaleY(0)}}
+        @keyframes rise3{0%,34%{transform:scaleY(0)}48%,80%{transform:scaleY(1)}92%,100%{transform:scaleY(0)}}
+        @keyframes starpop{0%,48%{opacity:0;transform:scale(.3)}56%{opacity:1;transform:scale(1.3) rotate(20deg)}64%,80%{opacity:1;transform:scale(1)}88%,100%{opacity:0;transform:scale(.6)}}
+        @keyframes watch{0%,6%{transform:translate(-5px,5px)}20%{transform:translate(-5px,4px)}27%,34%{transform:translate(0,3px)}41%,48%{transform:translate(5px,1px)}56%,80%{transform:translate(5px,-1px)}92%,100%{transform:translate(-5px,5px)}}
+        @keyframes jitter{0%,100%{transform:rotate(0)}20%{transform:rotate(-3deg)}40%{transform:rotate(2deg)}60%{transform:rotate(-2deg)}80%{transform:rotate(3deg)}}
+        @keyframes tremble{0%,100%{transform:translateX(0)}25%{transform:translateX(-1.2px)}75%{transform:translateX(1.2px)}}
+        @keyframes dart{0%,30%{transform:translate(-5px,4px)}36%,64%{transform:translate(5px,4px)}70%,100%{transform:translate(-5px,4px)}}
+        @keyframes slide{0%,15%{opacity:0;transform:translateY(-4px)}25%{opacity:1;transform:translateY(0)}75%{opacity:1;transform:translateY(14px)}90%,100%{opacity:0;transform:translateY(18px)}}
+        @keyframes fall{0%,40%{opacity:0;transform:translateY(-6px)}50%{opacity:1;transform:translateY(0)}100%{opacity:0;transform:translateY(16px)}}
         .mx .sh{transform-origin:center;animation:shad 3s ease-in-out infinite}.mx .ear-l{transform-origin:100% 35%}.mx .ear-r{transform-origin:0% 35%}.mx .eyes{transform-origin:center}
         .mx.happy .body,.mx.think .body{animation:float 3s ease-in-out infinite}.mx.happy .eyes,.mx.encourage .eyes{animation:blink 4s infinite}
         .mx.happy .ear-l{animation:flapL 2.6s ease-in-out infinite}.mx.happy .ear-r{animation:flapR 2.6s ease-in-out infinite}
@@ -376,7 +406,12 @@
         .mx.write .pen,.mx.write .trunk,.mx.write .trunk-o{transform-box:view-box;transform-origin:120px 122px;animation:pen 4.2s linear infinite}.mx.write .pupils{animation:follow 4.2s linear infinite}.mx.write .glint{animation:glint 4.2s infinite}
         .mx.write .wl1{animation:wl1 4.2s linear infinite}.mx.write .wl2{animation:wl2 4.2s linear infinite}.mx.write .wl3{animation:wl3 4.2s linear infinite}
         .mx.mark .rpen,.mx.mark .trunk,.mx.mark .trunk-o{transform-box:view-box;transform-origin:120px 122px;animation:redpen 3.6s linear infinite}.mx.mark .pupils{animation:checkEyes 3.6s linear infinite}.mx.mark .glint{animation:glint 3.6s 1s infinite}
-        .mx.mark .mt1{animation:mt1 3.6s linear infinite}.mx.mark .mt2{animation:mt2 3.6s linear infinite}.mx.mark .mt3{animation:mt3 3.6s linear infinite}.mx.scan .d1,.mx.scan .d2,.mx.scan .d3{animation:dot 1.2s ease-in-out infinite}.mx.scan .d2{animation-delay:.15s}.mx.scan .d3{animation-delay:.3s}
+        .mx.mark .mt1{animation:mt1 3.6s linear infinite}.mx.mark .mt2{animation:mt2 3.6s linear infinite}.mx.mark .mt3{animation:mt3 3.6s linear infinite}
+        .mx.search .mag,.mx.search .trunk,.mx.search .trunk-o{transform-box:view-box;transform-origin:120px 122px;animation:sweep 4s ease-in-out infinite}.mx.search .pupils{animation:seek 4s ease-in-out infinite}.mx.search .body{transform-origin:50% 100%;animation:lean 4s ease-in-out infinite}.mx.search .huh{transform-origin:50% 100%;animation:huh 4s infinite}
+        .mx.grow .body{animation:float 3.4s ease-in-out infinite}.mx.grow .pupils{animation:watch 4.5s ease-in-out infinite}.mx.grow .cb{transform-origin:50% 100%}.mx.grow .cb1{animation:rise1 4.5s ease-out infinite}.mx.grow .cb2{animation:rise2 4.5s ease-out infinite}.mx.grow .cb3{animation:rise3 4.5s ease-out infinite}
+        .mx.erase .rub,.mx.erase .trunk,.mx.erase .trunk-o{transform-box:view-box;transform-origin:120px 122px;animation:jitter .6s ease-in-out infinite}.mx.erase .body{animation:tremble .35s linear infinite}.mx.erase .pupils{animation:dart 2.6s ease-in-out infinite}
+        .mx.erase .drop{animation:slide 2.6s ease-in infinite}.mx.erase .crumb{animation:fall 1.8s ease-in infinite}.mx.erase .cr2{animation-delay:.6s}.mx.erase .cr3{animation-delay:1.2s}
+        .mx.grow .cstar{transform-origin:center;animation:starpop 4.5s infinite}.mx.grow .ear-l{animation:flapL 2.4s ease-in-out infinite}.mx.grow .ear-r{animation:flapR 2.4s ease-in-out infinite}.mx.scan .d1,.mx.scan .d2,.mx.scan .d3{animation:dot 1.2s ease-in-out infinite}.mx.scan .d2{animation-delay:.15s}.mx.scan .d3{animation-delay:.3s}
         .mx.still *,.mx.settled *{animation:none!important}
         @media (prefers-reduced-motion: reduce){.mx *{animation:none!important}}
     </style>
@@ -448,6 +483,24 @@
         setTimeout(function () {
             document.querySelectorAll(".mx.once").forEach(function (svg) { svg.classList.add("settled"); });
         }, 3000);
+
+        // "Erase" buttons open their "Are you sure?" pop-up. Without pop-up support the link
+        // still works: it opens the same question as a page. Only the form inside erases.
+        document.addEventListener("click", function (event) {
+            var opener = event.target.closest("[data-erase]");
+            if (opener) {
+                var popup = document.getElementById(opener.dataset.erase);
+                if (popup && popup.showModal) {
+                    event.preventDefault();
+                    popup.showModal();
+                    var keep = popup.querySelector("[autofocus]");
+                    if (keep) keep.focus();   // "Keep it" is the safe default
+                }
+                return;
+            }
+            if (event.target.closest("[data-close]")) { event.target.closest("dialog").close(); return; }
+            if (event.target.matches("dialog.erase-popup")) event.target.close();   // click outside the card
+        });
 
         // While the AI works, show Ellie busy. Forms opt in with data-busy="message" (and data-busy-pose).
         var busy = document.getElementById("busy");

@@ -1,0 +1,10 @@
+{% extends "base.html" %}
+{% import "_erase.html" as er %}
+
+{% block title %}{{ erase.title }} - Recall Rush{% endblock %}
+
+{% block content %}
+<section class="card erase-page">
+    {{ er.question(erase) }}
+</section>
+{% endblock %}

@@ -1,0 +1,31 @@
+{# "Erase" buttons and their "Are you sure?" question.
+   With JavaScript the button opens a pop-up; without it, the same question opens as a page.
+   Only the form's POST erases anything. #}
+{% import "_ellie.html" as e %}
+
+{% macro button(erase) %}
+<a class="btn btn-danger" href="/erase/{{ erase.what }}" data-erase="erase-{{ erase.what }}">Erase {{ erase.what }}</a>
+{% endmacro %}
+
+{% macro question(erase, in_popup=false) %}
+<div class="erase-box">
+    {{ e.ellie("erase", 130, "Ellie nervously holding a big eraser") }}
+    <h2 id="erase-{{ erase.what }}-title">{{ erase.title }}</h2>
+    <p>{{ erase.text }}</p>
+    <p class="erase-warn">This can't be undone.</p>
+    <form method="post" action="/erase/{{ erase.what }}" class="erase-actions">
+        {% if in_popup %}
+        <button type="button" class="btn btn-secondary" data-close autofocus>Keep it</button>
+        {% else %}
+        <a class="btn btn-secondary" href="{{ erase.back }}" autofocus>Keep it</a>
+        {% endif %}
+        <button type="submit" class="btn btn-danger-solid">{{ erase.button }}</button>
+    </form>
+</div>
+{% endmacro %}
+
+{% macro popup(erase) %}
+<dialog id="erase-{{ erase.what }}" class="quiz-setup erase-popup" aria-labelledby="erase-{{ erase.what }}-title">
+    {{ question(erase, in_popup=true) }}
+</dialog>
+{% endmacro %}

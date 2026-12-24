@@ -14,7 +14,7 @@ import markdown
 import pdfplumber
 import requests
 from dotenv import load_dotenv
-from flask import Flask, make_response, redirect, render_template, request, session
+from flask import Flask, abort, make_response, redirect, render_template, request, session
 from markupsafe import Markup, escape
 from pptx import Presentation
 
@@ -296,6 +296,12 @@ def get_db():
         "submitted INTEGER NOT NULL DEFAULT 0, "
         "created_at TEXT NOT NULL)"
     )
+    # When each visitor last pressed "Erase progress": only quizzes after this count on Progress.
+    db.execute(
+        "CREATE TABLE IF NOT EXISTS progress_resets ("
+        "user_id TEXT PRIMARY KEY, "
+        "reset_at TEXT NOT NULL)"
+    )
     # Columns added as the app grew. Older databases get them here; old data is kept.
     add_column_if_missing(db, "notes", "user_id", "TEXT")
     add_column_if_missing(db, "quiz_attempts", "note_id", "INTEGER")
@@ -396,6 +402,7 @@ def get_topic_progress():
         "FROM question_results qr "
         "JOIN quiz_attempts qa ON qa.id = qr.attempt_id "
         "WHERE qa.user_id = ? AND qr.topic IS NOT NULL AND qr.topic != '' "
+        "AND qa.taken_at > COALESCE((SELECT reset_at FROM progress_resets WHERE user_id = qa.user_id), '') "
         "GROUP BY qr.topic",
         (current_user(),),
     ).fetchall()
@@ -1201,7 +1208,8 @@ def progress_page():
         "weak": sum(1 for t in progress if t["weak"]),
         "percentage": round(sum(t["correct"] for t in progress) / answered * 100) if answered else 0,
     }
-    return render_template("progress.html", progress=progress, summary=summary)
+    return render_template("progress.html", progress=progress, summary=summary,
+                           erase=ERASE["progress"], erased=bool(request.args.get("erased")))
 
 
 @app.route("/settings", methods=["POST"])
@@ -1474,7 +1482,57 @@ def history():
         (current_user(),),
     ).fetchall()
     db.close()
-    return render_template("history.html", attempts=attempts, difficulties=DIFFICULTIES)
+    return render_template("history.html", attempts=attempts, difficulties=DIFFICULTIES,
+                           erase=ERASE["history"], erased=bool(request.args.get("erased")))
+
+
+# ---------------------------------------------------------------- erasing
+# What each "Erase" button asks before it does anything.
+ERASE = {
+    "progress": {
+        "what": "progress",
+        "title": "Erase your progress?",
+        "text": "Your topic scores go back to zero. Your quiz history stays, so you can still open old quizzes.",
+        "button": "Yes, erase progress",
+        "back": "/progress",
+        "done": "All cleared! Your progress starts again from your next quiz.",
+    },
+    "history": {
+        "what": "history",
+        "title": "Erase your quiz history?",
+        "text": "Every quiz you've taken is deleted, and your progress goes with it, because progress comes from your quizzes. Your notes stay.",
+        "button": "Yes, erase history",
+        "back": "/history",
+        "done": "All cleared! Your quiz history is empty.",
+    },
+}
+
+
+@app.route("/erase/<what>", methods=["GET", "POST"])
+def erase(what):
+    """GET asks "Are you sure?" (the page for browsers without JavaScript). Only POST erases,
+    and only this visitor's own quizzes. Notes are never touched."""
+    if what not in ERASE:
+        abort(404)
+    if request.method == "GET":
+        return render_template("erase.html", erase=ERASE[what])
+
+    uid = current_user()
+    db = get_db()
+    if what == "progress":
+        db.execute("INSERT OR REPLACE INTO progress_resets (user_id, reset_at) VALUES (?, ?)",
+                   (uid, datetime.now().isoformat()))
+    else:
+        mine = "SELECT id FROM quiz_attempts WHERE user_id = ?"
+        db.execute(f"DELETE FROM question_results WHERE attempt_id IN ({mine})", (uid,))
+        db.execute(f"DELETE FROM attempt_tips WHERE attempt_id IN ({mine})", (uid,))
+        db.execute("DELETE FROM quiz_attempts WHERE user_id = ?", (uid,))
+        # handed-in quizzes go too, or opening one again would wait for a result that's gone
+        db.execute("DELETE FROM quizzes WHERE user_id = ? AND submitted = 1", (uid,))
+        db.execute("DELETE FROM progress_resets WHERE user_id = ?", (uid,))
+    db.commit()
+    db.close()
+    return redirect(ERASE[what]["back"] + "?erased=1")
 
 
 @app.route("/history/<int:attempt_id>")

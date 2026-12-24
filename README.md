@@ -30,6 +30,9 @@ Ellie is the Recall Rush mascot. Elephants never forget, so she's the "Recall", 
 | Reading | While she reads your notes | Peeks over an open book, follows the lines and turns the page |
 | Writing | While she writes your quiz | Puts on her glasses and writes line by line with a giant pencil |
 | Marking | While your answers are marked | Puts on her glasses and ticks your answers with a red pen |
+| Searching | Empty quiz history | Sweeps a magnifying glass about, then a "?" pops up when she finds nothing |
+| Hoping | Empty progress page | Watches an empty bar chart fill up, bar by bar, until a star pops |
+| Nervous | "Are you sure?" before erasing | Holds a big pink eraser, a sweat drop slides down and her eyes dart between the buttons |
 | Thinking, four ways | Next to each quiz question, taking turns | Wonders with a "?", gets a bright idea as her bolt sparks, taps her trunk on her cheek, or checks the answers left to right |
 | Celebrating | After a perfect score or a level-up | Jumps for joy as confetti falls |
 | Keep going | After a low score, next to your tips | Nods kindly as a heart beats |
@@ -47,6 +50,7 @@ She's drawn in code (SVG) and animated with CSS, so she stays sharp at any size.
 - **Finds checked revision links.** Weak topics get up to 5 links and strong topics get 2, matched to your year group (KS3, GCSE, A-level/BTEC or University) and to how you like to learn (reading, watching videos, practising questions, or a mix).
 - **Tracks your progress.** Every topic you've been quizzed on is listed with its score, weakest first.
 - **Keeps your quiz history.** You can review every past quiz and its answers.
+- **Lets you start fresh.** Erase your progress (your quiz history stays) or your whole quiz history. Ellie asks "Are you sure?" first, and your notes are never erased.
 - **Light and dark mode.** It follows your device, and a Light / Dark switch in the top bar remembers your choice.
 - **Keeps your data private.** Each visitor gets an anonymous ID, so nobody else can see your notes, quizzes or progress. There are no accounts and no names.
 
@@ -144,6 +148,8 @@ templates/
   history_detail.html   one past quiz
   _topics.html          shared pieces: links, topic rows, answer cards
   _quiz_setup.html      the quiz setup popup
+  _erase.html           Erase buttons and their "Are you sure?" popup
+  erase.html            the same question as a page, for browsers without JavaScript
 docs/screenshots/       pictures for this README
 docs/ellie-expressions.svg   Ellie, the animated mascot
 requirements.txt        Python packages

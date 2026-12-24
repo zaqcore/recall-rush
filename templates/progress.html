@@ -1,6 +1,7 @@
 {% extends "base.html" %}
 {% import "_topics.html" as topics %}
 {% import "_ellie.html" as e %}
+{% import "_erase.html" as er %}
 
 {% block title %}Your progress - Recall Rush{% endblock %}
 
@@ -11,6 +12,8 @@
         <p class="page-sub">Every topic you've been quizzed on, weakest first.</p>
     </div>
 </div>
+
+{% if erased %}<p class="notice cleared" role="status">{{ erase.done }}</p>{% endif %}
 
 <section class="card">
     {% if progress %}
@@ -33,8 +36,8 @@
     {% endfor %}
     {% else %}
     <div class="empty-state">
-        {{ e.ellie("happy", 110) }}
-        <p>Nothing here yet. Add some notes on the home page, take a quiz, and Ellie will remember your score for each topic here.</p>
+        {{ e.ellie("grow", 150, "Ellie watching an empty chart fill up") }}
+        <p>Your chart is empty for now. Add some notes, take a quiz, and Ellie will fill it with your score for each topic.</p>
     </div>
     {% endif %}
 </section>
@@ -42,5 +45,7 @@
 <div class="actions">
     <a class="btn" href="/">Add notes</a>
     <a class="btn btn-secondary" href="/history">Quiz history</a>
+    {% if progress %}{{ er.button(erase) }}{% endif %}
 </div>
+{% if progress %}{{ er.popup(erase) }}{% endif %}
 {% endblock %}
