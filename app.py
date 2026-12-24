@@ -1171,7 +1171,9 @@ def save_settings():
     if style in STYLES:
         session["style"] = style
     if request.headers.get("X-Requested-With") == "fetch":
-        return "", 204  # saved from the home page chips, no page reload needed
+        return "", 204  # saved from the chips, no page reload needed
+    if request.form.get("back") == "settings":
+        return redirect("/settings?done=saved")
     return redirect("/?saved=1")
 
 

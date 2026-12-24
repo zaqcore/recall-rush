@@ -55,6 +55,7 @@ She's drawn in code (SVG) and animated with CSS, so she stays sharp at any size.
 - **Accounts without an email.** Pick your year group, a username and a password. There's no email or real name, and a one-time recovery code gets you back in if you forget your password. Or tap "Try without an account" and make one later: what you did as a guest moves into it.
 - **Safe usernames, checked twice.** A word list checks names as you type: swearing, sexual words, violence and terrorism, hate, drugs, self-harm and bullying, even when hidden (`k1ll`, `fuuuck`, `terroristbomber`), plus long numbers that could be a phone number. Then, when you press Create account, Groq's safety model `gpt-oss-safeguard-20b` judges the name against a written rulebook for a site used by children. If the AI is busy, the name waits and is checked again later. Any account whose name fails, even an old one, must pick a new name before carrying on. "Suggest one" offers made-up names like BraveOtter42.
 - **Protected sign-ins.** Passwords are stored scrambled (scrypt). Five wrong tries lock a username for 15 minutes, new accounts are limited per device and per connection each day, and a Cloudflare Turnstile bot check guards sign-up.
+- **Your own Settings.** Tap your badge for a menu with Settings, Light / Dark and Sign out. Settings has your year group and learning style, Change password (which signs out any other device), a new recovery code, and Delete account, which removes your account and everything in it after an "Are you sure?" from nervous Ellie.
 - **Keeps your data private.** Your notes, quizzes and progress are only shown to you. The [privacy page](https://recall-rush.onrender.com/privacy) says in plain words what's kept.
 
 ## How it works
@@ -170,6 +171,9 @@ templates/
   forgot.html           new password with your recovery code
   recovery_code.html    shows your recovery code once
   privacy.html          what Recall Rush keeps, in plain words
+  settings.html         Settings: about you, change password, new recovery code, delete account
+  delete_account.html   the delete question as a page, for browsers without JavaScript
+  _about_you.html       year group and learning style, shared by Home and Settings
   choose_username.html  pick a new name if yours breaks the rules
   _username_script.html the live username check and Suggest one
 docs/how-it-works.md    plain-English notes on how each part was built
@@ -182,7 +186,7 @@ requirements.txt        Python packages
 
 - Save edits made to the revision notes
 - Optional Google sign-in for 13 and over
-- A profile menu with settings and accessibility options (colour-blind colours, bigger text, a dyslexia-friendly font)
+- Accessibility options in Settings (colour-blind colours, bigger text, a dyslexia-friendly font)
 - Points, daily streaks and a weekly leaderboard
 - Ellie's revision help: how long to revise each topic, memory tricks and a revise-again schedule
 

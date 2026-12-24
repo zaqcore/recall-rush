@@ -1,0 +1,52 @@
+{# "About you": year group and how you like to learn. Used on Home and on Settings.
+   Each tap saves straight away; without JavaScript there's a Save button. #}
+<section class="card">
+    <h2>About you</h2>
+    <p class="muted" style="margin: 0;">So Ellie can pick revision websites and videos that suit you.</p>
+    <form action="/settings" method="POST" id="settings-form">
+        {% if back %}<input type="hidden" name="back" value="{{ back }}">{% endif %}
+        <fieldset class="choice-group">
+            <legend>Year group</legend>
+            <div class="chips">
+                {% for key, label in levels.items() %}
+                <label class="chip"><input type="radio" name="level" value="{{ key }}" {% if key == current_level %}checked{% endif %}><span>{{ label }}</span></label>
+                {% endfor %}
+            </div>
+        </fieldset>
+        <fieldset class="choice-group">
+            <legend>How you like to learn</legend>
+            <div class="chips">
+                {% for key, label in styles.items() %}
+                <label class="chip"><input type="radio" name="style" value="{{ key }}" {% if key == current_style %}checked{% endif %}><span>{{ label }}</span></label>
+                {% endfor %}
+            </div>
+        </fieldset>
+        <button type="submit" class="btn btn-secondary btn-small no-js-only" style="margin-top: 16px;">Save</button>
+    </form>
+    <p class="saved-note" id="saved-note" aria-live="polite">{% if request.args.get("saved") and level_label %}Saved: {{ level_label }}, {{ styles[current_style] | lower }}.{% endif %}</p>
+    {% if not level_label %}
+    <p class="notice" id="level-notice" style="margin: 20px 0 0;">Choose your year group so the links match your level.</p>
+    {% endif %}
+</section>
+<script>
+    // Year group and learning style: save straight away when a chip is tapped
+    (function () {
+    var settings = document.getElementById("settings-form");
+    var savedNote = document.getElementById("saved-note");
+    settings.addEventListener("change", function () {
+        var level = settings.querySelector("input[name=level]:checked");
+        var style = settings.querySelector("input[name=style]:checked");
+        fetch("/settings", { method: "POST", body: new FormData(settings), headers: { "X-Requested-With": "fetch" } })
+            .then(function (response) {
+                if (!response.ok) throw new Error("not saved");
+                var parts = [];
+                if (level) parts.push(level.nextElementSibling.textContent);
+                if (style) parts.push(style.nextElementSibling.textContent.toLowerCase());
+                savedNote.textContent = "Saved: " + parts.join(", ") + ".";
+                var notice = document.getElementById("level-notice");
+                if (notice && level) notice.remove();
+            })
+            .catch(function () { settings.submit(); });  // fall back to a normal save
+    });
+    })();
+</script>

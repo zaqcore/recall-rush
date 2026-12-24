@@ -111,6 +111,13 @@
         .account-menu .who-sub { margin: 0 0 14px; font-size: 0.85rem; color: var(--muted); }
         .account-menu form { margin: 0; }
         .account-menu .btn { width: 100%; }
+        .menu-link { display: block; margin: 0 -8px; padding: 10px 8px; border-radius: 10px; font-weight: 700; text-decoration: none; color: var(--ink); }
+        .menu-link:hover, .menu-link[aria-current="page"] { background: var(--soft); color: var(--link); }
+        .menu-label { margin: 12px 0 6px; font-size: 0.78rem; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; color: var(--muted); }
+        html:not(.js) .menu-label { display: none; }
+        .account-menu .theme-switch { display: none; width: 100%; margin-bottom: 14px; }
+        html.js .account-menu .theme-switch { display: flex; }
+        .account-menu .theme-switch button { flex: 1; }
         .sign-in-link { display: inline-flex; align-items: center; min-height: 42px; padding: 0 16px; border-radius: 99px; font-weight: 700; text-decoration: none; color: var(--link); box-shadow: inset 0 0 0 2px var(--line); white-space: nowrap; }
         .sign-in-link:hover { background: var(--soft); }
         @media (max-width: 640px) {
@@ -118,7 +125,10 @@
             .theme-switch { order: 2; margin-left: auto; }
             .site-nav { order: 3; flex: 1 1 auto; margin-left: -10px; }
             .site-nav a { padding: 9px 10px; }
-            .account, .sign-in-link { order: 4; }
+            .sign-in-link { order: 4; }
+            /* Signed in: your badge takes the Light / Dark spot on the first row */
+            .account { order: 2; margin-left: auto; }
+            .inner:has(.account) .site-nav { flex: 1 1 100%; }
         }
         @media (max-width: 400px) {
             /* Small phones: a little tighter, so the pages and Sign in still share one row */
@@ -158,6 +168,7 @@
         .pill-reward { background: var(--reward-soft); color: var(--reward-ink); }
         .notice { background: var(--primary-soft); color: var(--ink); border-radius: 16px; padding: 14px 18px; margin-bottom: 22px; }
         .error-box { background: var(--wrong-soft); color: var(--wrong); border-radius: 16px; padding: 14px 18px; font-weight: 600; }
+        .saved-box { background: var(--right-soft); color: var(--right); border-radius: 16px; padding: 14px 18px; font-weight: 600; margin: 18px 0 0; }
         .field-error { color: var(--wrong); font-weight: 600; min-height: 1.4em; margin: 10px 0 0; }
         .saved-note { color: var(--right); font-weight: 700; margin: 14px 0 0; }
         .saved-note:empty { margin: 0; }
@@ -235,6 +246,16 @@
         .perks strong { display: block; font: 600 1.1rem/1.25 Fredoka, Inter, sans-serif; margin-bottom: 4px; }
         .perks span { color: var(--muted); font-size: 0.94rem; }
         @media (max-width: 720px) { .perks { grid-template-columns: minmax(0, 1fr); } }
+        /* Settings */
+        .settings .settings-head { margin-bottom: 22px; }
+        .settings .card { margin-bottom: 22px; }
+        .settings .card h2 { margin-top: 0; }
+        .settings .card > .muted { margin: 0; }
+        .settings .card .error-box, .settings .card .saved-box { margin: 16px 0 0; }
+        .danger-card { box-shadow: inset 4px 0 0 var(--wrong-edge); }
+        .danger-card h2 { color: var(--wrong); }
+        .danger-card .name-check:empty { min-height: 0; margin: 0; }
+        .danger-card .actions { margin-top: 20px; }
         .prose h2 { margin-top: 28px; }
         .prose ul { padding-left: 22px; margin: 0 0 0.8em; }
         .prose li { margin-bottom: 6px; }
@@ -489,21 +510,30 @@
                 <a href="/progress" {% if request.path == "/progress" %}aria-current="page"{% endif %}>Progress</a>
                 <a href="/history" {% if request.path.startswith("/history") %}aria-current="page"{% endif %}>History</a>
             </nav>
-            <div class="theme-switch" role="group" aria-label="Colour theme">
-                <button type="button" data-theme-choice="light" aria-pressed="false">Light</button>
-                <button type="button" data-theme-choice="dark" aria-pressed="false">Dark</button>
-            </div>
             {% if account %}
+            {# Signed in: your badge opens a menu, and Light / Dark lives inside it #}
             <details class="account">
                 <summary aria-label="Your account: {{ account.username }}" title="{{ account.username }}">{{ account.initial }}</summary>
                 <div class="account-menu">
                     <p class="who">{{ account.username }}</p>
                     <p class="who-sub">{{ level_label or "No year group chosen yet" }}</p>
+                    <a class="menu-link" href="/settings" {% if request.path == "/settings" %}aria-current="page"{% endif %}>Settings</a>
+                    <p class="menu-label" id="theme-label">Colour theme</p>
+                    <div class="theme-switch" role="group" aria-labelledby="theme-label">
+                        <button type="button" data-theme-choice="light" aria-pressed="false">Light</button>
+                        <button type="button" data-theme-choice="dark" aria-pressed="false">Dark</button>
+                    </div>
                     <form action="/signout" method="POST"><button type="submit" class="btn btn-secondary btn-small">Sign out</button></form>
                 </div>
             </details>
-            {% elif request.path not in ("/signin", "/signup", "/forgot") %}
+            {% else %}
+            <div class="theme-switch" role="group" aria-label="Colour theme">
+                <button type="button" data-theme-choice="light" aria-pressed="false">Light</button>
+                <button type="button" data-theme-choice="dark" aria-pressed="false">Dark</button>
+            </div>
+            {% if request.path not in ("/signin", "/signup", "/forgot") %}
             <a class="sign-in-link" href="/signin">Sign in</a>
+            {% endif %}
             {% endif %}
         </div>
     </header>

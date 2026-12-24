@@ -4,6 +4,9 @@
 {% block title %}Recall Rush - Revise from your own notes{% endblock %}
 
 {% block content %}
+{% if request.args.get("deleted") %}
+<p class="notice" role="status">Your account and everything in it has been deleted. Thanks for using Recall Rush, and good luck with your revision!</p>
+{% endif %}
 <section class="hero">
     <div class="hero-text">
         <span class="pill pill-reward">Hi! I'm Ellie, let's get started!</span>

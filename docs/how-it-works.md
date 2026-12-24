@@ -127,3 +127,43 @@ Recall Rush reads visitors' addresses from CF-Connecting-IP
 > "I added accounts with no email, because most users are students and I wanted to keep as little personal data as possible. Passwords are hashed with scrypt, a recovery code replaces email resets, and usernames go through a filter that catches hidden rude words. To stop people flooding it, there's a Cloudflare bot check, sign-in lockouts and daily limits, and I tested all of it, including two people taking the same name at once."
 
 > "When I tested it, `terroristbomber` got through my first filter, so I added a second layer: an AI safety model with a written policy for a children's site. The word list is instant; the AI understands meaning. If the AI is busy, the name waits and isn't shown publicly until it passes, and any account with a bad name has to change it."
+
+## Stage 4: your profile menu and Settings (December 2026)
+
+### The problem
+
+Once people had accounts, they needed somewhere to manage them: change a password, get a new recovery code if they lost theirs, and delete their account. The privacy page promised a Delete account button, and the UK's rules on personal data say people should be able to have their data removed.
+
+### The fix
+
+- **The badge menu.** Tapping your initial opens a menu with your username and year group, **Settings**, **Light / Dark** and **Sign out**. Light / Dark moved into the menu, so the top bar is tidier. Guests have no badge, so they keep the switch in the top bar.
+- **The Settings page** (`settings.html`) has four cards:
+  - **About you:** year group and how you like to learn. It's the same card as on Home (`_about_you.html`), so it's written once and used twice.
+  - **Change password:** your current password, then the new one twice.
+  - **Recovery code:** type your password to get a fresh code. The old one stops working.
+  - **Delete account:** type your password, then nervous Ellie asks "Delete your account?" with **Keep my account** ready as the safe choice.
+
+### How the code does it
+
+- Every action checks your **current password** first, and wrong tries count towards the same 5-try lock as signing in, so a borrowed phone can't be used to guess it.
+- **Signing out other devices.** Your sign-in lives in a signed cookie, and a cookie on someone else's phone can't be taken back. So every account has a number, `session_gen`, which is copied into the cookie when you sign in. Changing your password adds 1 to it. Every 2 minutes, each signed-in browser looks its account up again. If the numbers don't match, that browser is signed out. The browser you changed the password on gets the new number, so it stays signed in. A forgotten-password reset does the same.
+- **Deleting for good.** `delete_everything()` removes the account and everything saved under its private id: notes, revision links, quizzes, answers, tips, scores and progress resets, plus its sign-in records. Another phone still signed in to the deleted account notices within 2 minutes and becomes a guest.
+- **Without JavaScript,** the Delete button opens the same question as a page (`delete_account.html`). Only a form that says "yes" deletes anything.
+
+### How it was tested
+
+A test file (56 checks) changes passwords, confirms that the other device is signed out and this one isn't, gets new recovery codes and checks the old one stops working, and fills two accounts with notes, quizzes, answers, tips and links. It then deletes one and checks every row for that account is gone while the other account is untouched. A browser test (87 checks) uses the menu, the theme switch, Settings and the delete pop-up in light, dark and phone sizes, and once with JavaScript turned off.
+
+### Words worth knowing
+
+| Word | What it means here |
+| --- | --- |
+| Session | Being signed in. Here it's kept in a signed cookie in your browser |
+| Revoking a session | Making a sign-in stop working, for example on a lost phone. The `session_gen` number does this |
+| Right to erasure | The UK GDPR right to ask for your personal data to be deleted. Delete account does it straight away |
+| Partial template | A small piece of a page (like `_about_you.html`) included in several pages, so it's written once |
+
+### If someone asks you about it
+
+> "Signed cookies can't be taken back from another device, so each account has a generation number. Changing your password bumps it, and every browser checks it every couple of minutes, so other devices get signed out. Delete account removes every row tied to the user's private id. I tested that one account's delete leaves everyone else's data untouched."
+

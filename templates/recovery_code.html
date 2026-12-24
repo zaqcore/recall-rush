@@ -8,9 +8,12 @@
     <div class="auth-head">
         {{ e.ellie("write", 110) }}
         <div>
-            {% if new_account %}
+            {% if reason == "new" %}
             <h1>You're in, {{ account.username }}!</h1>
             <p>One last thing: save your recovery code.</p>
+            {% elif reason == "code" %}
+            <h1>Your new recovery code</h1>
+            <p>Your old recovery code won't work now. Save this one instead.</p>
             {% else %}
             <h1>Password changed</h1>
             <p>Your old recovery code won't work now. Here's your new one.</p>
@@ -28,7 +31,7 @@
 
     <label class="check-line"><input type="checkbox" id="saved"> I've saved my recovery code</label>
     <div class="actions">
-        <a class="btn" href="/" id="continue">Start revising</a>
+        {% if reason == "code" %}<a class="btn" href="/settings" id="continue">Back to Settings</a>{% else %}<a class="btn" href="/" id="continue">Start revising</a>{% endif %}
     </div>
 </section>
 {% endblock %}

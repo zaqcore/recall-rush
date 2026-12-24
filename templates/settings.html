@@ -1,0 +1,101 @@
+{% extends "base.html" %}
+{% import "_ellie.html" as e %}
+
+{% block title %}Settings - Recall Rush{% endblock %}
+
+{% block content %}
+<div class="auth settings">
+    <div class="auth-head settings-head">
+        {{ e.ellie("happy", 84) }}
+        <div>
+            <h1>Settings</h1>
+            <p>Signed in as <strong>{{ account.username }}</strong>{% if made %} since {{ made }}{% endif %}.</p>
+        </div>
+    </div>
+
+    {% if done and request.args.get("done") == "saved" %}<p class="notice" role="status">{{ done }}</p>{% endif %}
+
+    {% include "_about_you.html" %}
+
+    <section class="card" id="password">
+        <h2>Change password</h2>
+        {% if errors.password %}<p class="error-box" role="alert">{{ errors.password }}</p>{% endif %}
+        {% if done and request.args.get("done") == "password" %}<p class="saved-box" role="status">{{ done }}</p>{% endif %}
+        <form action="/settings/password" method="POST">
+            <div class="field">
+                <label class="field-label" for="pw-current">Your password now</label>
+                <input class="text-input" type="password" id="pw-current" name="current" required maxlength="128" autocomplete="current-password">
+            </div>
+            <div class="field">
+                <label class="field-label" for="pw-new">New password</label>
+                <input class="text-input" type="password" id="pw-new" name="password" required minlength="8" maxlength="128" autocomplete="new-password" aria-describedby="pw-hint">
+                <p class="hint" id="pw-hint">At least 8 characters. Any other phone or computer signed in to your account will be signed out.</p>
+            </div>
+            <div class="field">
+                <label class="field-label" for="pw-confirm">Type it again</label>
+                <input class="text-input" type="password" id="pw-confirm" name="confirm" required minlength="8" maxlength="128" autocomplete="new-password">
+            </div>
+            <div class="actions"><button type="submit" class="btn">Change password</button></div>
+        </form>
+    </section>
+
+    <section class="card" id="code">
+        <h2>Recovery code</h2>
+        <p class="muted">Lost your recovery code? Get a new one. Your old code will stop working.</p>
+        {% if errors.code %}<p class="error-box" role="alert">{{ errors.code }}</p>{% endif %}
+        <form action="/settings/recovery-code" method="POST">
+            <div class="field">
+                <label class="field-label" for="code-current">Your password</label>
+                <input class="text-input" type="password" id="code-current" name="current" required maxlength="128" autocomplete="current-password">
+            </div>
+            <div class="actions"><button type="submit" class="btn btn-secondary">Get a new code</button></div>
+        </form>
+    </section>
+
+    <section class="card danger-card" id="delete">
+        <h2>Delete account</h2>
+        <p class="muted">This deletes your account, notes, quizzes and scores for good. Nobody can bring them back.</p>
+        {% if errors.delete %}<p class="error-box" role="alert">{{ errors.delete }}</p>{% endif %}
+        <form action="/settings/delete" method="POST" id="delete-form">
+            <div class="field">
+                <label class="field-label" for="delete-current">Your password</label>
+                <input class="text-input" type="password" id="delete-current" name="current" required maxlength="128" autocomplete="current-password" aria-describedby="delete-check">
+                <p class="name-check bad" id="delete-check" aria-live="polite"></p>
+            </div>
+            <div class="actions"><button type="submit" class="btn btn-danger" id="delete-open">Delete my account</button></div>
+        </form>
+    </section>
+</div>
+
+<dialog id="delete-popup" class="quiz-setup erase-popup" aria-labelledby="delete-title">
+    <div class="erase-box">
+        {{ e.ellie("erase", 130, "Ellie nervously holding a big eraser") }}
+        <h2 id="delete-title">Delete your account?</h2>
+        <p>Your account, notes, quizzes and scores will be deleted for good.</p>
+        <p class="erase-warn">This can't be undone.</p>
+        <div class="erase-actions">
+            <button type="button" class="btn btn-secondary" data-close autofocus>Keep my account</button>
+            <button type="submit" class="btn btn-danger-solid" form="delete-form" name="confirm" value="yes">Yes, delete everything</button>
+        </div>
+    </div>
+</dialog>
+{% endblock %}
+
+{% block scripts %}
+<script>
+    // Delete account: check a password was typed, then ask "Are you sure?" in a pop-up.
+    // Without pop-up support, the form opens the same question as a page instead.
+    (function () {
+        var open = document.getElementById("delete-open"), popup = document.getElementById("delete-popup");
+        var password = document.getElementById("delete-current"), note = document.getElementById("delete-check");
+        if (!popup.showModal) return;
+        open.addEventListener("click", function (ev) {
+            ev.preventDefault();
+            if (!password.value) { note.textContent = "Type your password first."; password.focus(); return; }
+            note.textContent = "";
+            popup.showModal();
+            popup.querySelector("[autofocus]").focus();   // "Keep my account" is the safe default
+        });
+    })();
+</script>
+{% endblock %}

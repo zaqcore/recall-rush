@@ -235,20 +235,27 @@ def recheck_name(account_id, name):
     db.close()
 
 
-def refresh_name_status():
-    """For a name still waiting for its check: look at the database at most every 2 minutes,
-    and ask the AI again at most every 10."""
-    if session.get("name_seen_at", "") > ago(minutes=2):
+def sign_out_here():
+    """Forget the account in this browser. The next page gives it a fresh, empty guest id."""
+    keep = {k: session[k] for k in ("style", "device") if k in session}
+    session.clear()
+    session.update(keep)
+
+
+def refresh_account():
+    """Look the account up again, at most every 2 minutes, because it may have changed on
+    another device: deleted, password changed (which signs other devices out), or a name
+    that was waiting for the AI has now been checked. Waiting names are sent to the AI
+    again at most every 10 minutes."""
+    if session.get("account_seen_at", "") > ago(minutes=2):
         return session.get("name_status") or "pending"
-    session["name_seen_at"] = now()
+    session["account_seen_at"] = now()
     db = get_db()
-    row = db.execute("SELECT username, name_status, name_checked_at FROM accounts WHERE id = ?",
+    row = db.execute("SELECT username, name_status, name_checked_at, session_gen FROM accounts WHERE id = ?",
                      (session["account_id"],)).fetchone()
-    if not row:   # the account was removed: carry on as a guest
-        db.close()
-        keep = {k: session[k] for k in ("style", "device") if k in session}
-        session.clear()
-        session.update(keep)
+    if not row or (row["session_gen"] or 0) != session.get("gen", 0):
+        db.close()   # removed, or its password changed somewhere else: carry on as a guest
+        sign_out_here()
         return None
     status = row["name_status"] or "pending"
     if status == "pending" and (row["name_checked_at"] or "") < ago(minutes=10):
@@ -261,19 +268,20 @@ def refresh_name_status():
 
 
 @bp.before_app_request
-def name_guard():
-    """A signed-in user whose username breaks the rules must pick a new one first."""
-    if not signed_in() or request.path.startswith(OPEN_PATHS):
+def account_guard():
+    """Runs before every page for signed-in users: keeps the account up to date, and makes
+    anyone whose username breaks the rules pick a new one first."""
+    if not signed_in():
         return None
-    status = session.get("name_status")
+    status = refresh_account()
+    if status is None or request.path.startswith(OPEN_PATHS):
+        return None
     if status != "blocked" and usernames.check(session.get("username", "")):
         status = "blocked"   # caught by a newer, stricter word list
         db = get_db()
         db.execute("UPDATE accounts SET name_status = 'blocked', name_flag = 'word list' WHERE id = ?", (session["account_id"],))
         db.commit()
         db.close()
-    elif status != "ok" and status != "blocked":
-        status = refresh_name_status()
     if status == "blocked":
         session["name_status"] = "blocked"
         return redirect("/choose-username")
@@ -290,6 +298,8 @@ def start_session(account):
     session["account_id"] = account["id"]
     session["username"] = account["username"]
     session["name_status"] = account["name_status"] or "pending"
+    session["gen"] = account["session_gen"] or 0        # goes up when the password changes
+    session["account_seen_at"] = now()
     if account["year_group"]:
         session["level"] = account["year_group"]
 
@@ -390,7 +400,7 @@ def signup():
     account = db.execute("SELECT * FROM accounts WHERE id = ?", (account_id,)).fetchone()
     db.close()
     start_session(account)
-    return private_page(render_template("recovery_code.html", code=code, new_account=True))
+    return private_page(render_template("recovery_code.html", code=code, reason="new"))
 
 
 @bp.route("/signin", methods=["GET", "POST"])
@@ -424,9 +434,7 @@ def signin():
 
 @bp.route("/signout", methods=["POST"])
 def signout():
-    keep = {k: session[k] for k in ("style", "device") if k in session}
-    session.clear()   # the next page gives this browser a fresh, empty guest id
-    session.update(keep)
+    sign_out_here()
     return redirect("/")
 
 
@@ -454,14 +462,17 @@ def forgot():
         db.close()
         return render_template("forgot.html", username=name, error=problem), 400
     code = new_recovery_code()   # each code works once
-    db.execute("UPDATE accounts SET password_hash = ?, recovery_hash = ?, last_signed_in = ? WHERE id = ?",
+    # A new password signs out every other device (session_gen goes up)
+    db.execute("UPDATE accounts SET password_hash = ?, recovery_hash = ?, last_signed_in = ?, "
+               "session_gen = COALESCE(session_gen, 0) + 1 WHERE id = ?",
                (generate_password_hash(password), generate_password_hash(tidy_code(code)), now(), account["id"]))
     note_try(db, name, True)
     move_guest_data(db, session.get("uid"), account["data_uid"])
     db.commit()
+    account = db.execute("SELECT * FROM accounts WHERE id = ?", (account["id"],)).fetchone()   # with its new session_gen
     db.close()
     start_session(account)
-    return private_page(render_template("recovery_code.html", code=code, new_account=False))
+    return private_page(render_template("recovery_code.html", code=code, reason="password"))
 
 
 @bp.route("/choose-username", methods=["GET", "POST"])
@@ -504,6 +515,120 @@ def choose_username():
     session["username"] = name
     session["name_status"] = name_status
     return redirect("/?renamed=1")
+
+
+# ---------------------------------------------------------------- settings (Stage 4)
+
+SETTINGS_DONE = {
+    "password": "Password changed. Any other phone or computer signed in to your account will be signed out.",
+    "saved": "Saved.",
+}
+
+
+def my_account(db):
+    return db.execute("SELECT * FROM accounts WHERE id = ?", (session["account_id"],)).fetchone()
+
+
+def password_ok(db, account, password):
+    """Check the password of the signed-in account. Wrong tries count towards the lock."""
+    if too_many_tries(db, account["username"]):
+        return False, f"Too many tries. For safety, please wait {LOCK_MINUTES} minutes and try again."
+    if check_password_hash(account["password_hash"], password):
+        return True, None
+    note_try(db, account["username"], False)
+    db.commit()
+    return False, "That password isn't right."
+
+
+def settings_page(errors=None, status=200):
+    db = get_db()
+    me = my_account(db)
+    db.close()
+    made = datetime.fromisoformat(me["created_at"]).strftime("%-d %B %Y") if me else ""
+    return render_template("settings.html", errors=errors or {}, made=made, back="settings",
+                           done=SETTINGS_DONE.get(request.args.get("done", ""))), status
+
+
+@bp.route("/settings", methods=["GET"])
+def settings():
+    """Your account: about you, change password, a new recovery code, delete account."""
+    if not signed_in():
+        return redirect("/signin")
+    return settings_page()
+
+
+@bp.route("/settings/password", methods=["POST"])
+def change_password():
+    if not signed_in():
+        return redirect("/signin")
+    db = get_db()
+    account = my_account(db)
+    good, problem = password_ok(db, account, request.form.get("current", ""))
+    if good:
+        problem = password_problem(request.form.get("password", ""), request.form.get("confirm", ""), account["username"])
+    if problem:
+        db.close()
+        return settings_page({"password": problem}, 400)
+    db.execute("UPDATE accounts SET password_hash = ?, session_gen = COALESCE(session_gen, 0) + 1 WHERE id = ?",
+               (generate_password_hash(request.form["password"]), account["id"]))
+    db.commit()
+    session["gen"] = (account["session_gen"] or 0) + 1   # this browser stays signed in; others don't
+    db.close()
+    return redirect("/settings?done=password#password")
+
+
+@bp.route("/settings/recovery-code", methods=["POST"])
+def new_code():
+    if not signed_in():
+        return redirect("/signin")
+    db = get_db()
+    account = my_account(db)
+    good, problem = password_ok(db, account, request.form.get("current", ""))
+    if not good:
+        db.close()
+        return settings_page({"code": problem}, 400)
+    code = new_recovery_code()
+    db.execute("UPDATE accounts SET recovery_hash = ? WHERE id = ?", (generate_password_hash(tidy_code(code)), account["id"]))
+    db.commit()
+    db.close()
+    return private_page(render_template("recovery_code.html", code=code, reason="code"))
+
+
+def delete_everything(db, account):
+    """Delete the account and everything saved under it, for good."""
+    uid = account["data_uid"]
+    attempts = "SELECT id FROM quiz_attempts WHERE user_id = ?"
+    notes = "SELECT id FROM notes WHERE user_id = ?"
+    db.execute(f"DELETE FROM question_results WHERE attempt_id IN ({attempts})", (uid,))
+    db.execute(f"DELETE FROM attempt_tips WHERE attempt_id IN ({attempts})", (uid,))
+    db.execute(f"DELETE FROM topic_links WHERE note_id IN ({notes})", (uid,))
+    for table in ("quiz_attempts", "quizzes", "notes", "progress_resets"):
+        db.execute(f"DELETE FROM {table} WHERE user_id = ?", (uid,))
+    db.execute("DELETE FROM sign_in_attempts WHERE username_key = ?", (account["username_key"],))
+    db.execute("DELETE FROM accounts WHERE id = ?", (account["id"],))
+    db.commit()
+
+
+@bp.route("/settings/delete", methods=["POST"])
+def delete_account():
+    """With JavaScript, an "Are you sure?" pop-up comes first and sends confirm=yes.
+    Without it, the same question opens as a page."""
+    if not signed_in():
+        return redirect("/signin")
+    if request.form.get("confirm") != "yes":
+        return render_template("delete_account.html", error=None)
+    db = get_db()
+    account = my_account(db)
+    good, problem = password_ok(db, account, request.form.get("current", ""))
+    if not good:
+        db.close()
+        if request.form.get("from") == "page":
+            return render_template("delete_account.html", error=problem), 400
+        return settings_page({"delete": problem}, 400)
+    delete_everything(db, account)
+    db.close()
+    sign_out_here()
+    return redirect("/?deleted=1")
 
 
 @bp.route("/privacy")

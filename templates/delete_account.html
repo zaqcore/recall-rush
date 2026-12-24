@@ -1,0 +1,28 @@
+{% extends "base.html" %}
+{% import "_ellie.html" as e %}
+
+{% block title %}Delete your account? - Recall Rush{% endblock %}
+
+{% block content %}
+<section class="card erase-page">
+    <div class="erase-box">
+        {{ e.ellie("erase", 130, "Ellie nervously holding a big eraser") }}
+        <h2>Delete your account?</h2>
+        <p>Your account, notes, quizzes and scores will be deleted for good.</p>
+        <p class="erase-warn">This can't be undone.</p>
+        {% if error %}<p class="error-box" role="alert">{{ error }}</p>{% endif %}
+        <form method="post" action="/settings/delete">
+            <input type="hidden" name="confirm" value="yes">
+            <input type="hidden" name="from" value="page">
+            <div class="field" style="text-align: left;">
+                <label class="field-label" for="delete-current">Your password</label>
+                <input class="text-input" type="password" id="delete-current" name="current" required maxlength="128" autocomplete="current-password">
+            </div>
+            <div class="erase-actions">
+                <a class="btn btn-secondary" href="/settings" autofocus>Keep my account</a>
+                <button type="submit" class="btn btn-danger-solid">Yes, delete everything</button>
+            </div>
+        </form>
+    </div>
+</section>
+{% endblock %}
