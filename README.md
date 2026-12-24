@@ -66,6 +66,7 @@ flowchart LR
     F --> G[Web search, trusted sites only<br/>Tavily]
     G --> H[Check every page and video<br/>live visit and YouTube oEmbed]
     H --> I[Results and Progress pages]
+    E --> S[(Saved: Postgres on Neon online,<br/>SQLite on your computer)]
 ```
 
 ## How the revision links are checked
@@ -90,7 +91,8 @@ Links are saved for each set of notes, so each topic is only searched once.
 
 ## Tech stack
 
-- **Backend:** Python 3, Flask 3, SQLite
+- **Backend:** Python 3, Flask 3
+- **Database:** Postgres on Neon's free plan for the live demo, because Render's free server forgets its files when it sleeps. On your own computer it uses a SQLite file, with nothing to set up. Both work through one small module, `database.py`.
 - **AI:** Groq API. `openai/gpt-oss-20b` writes the notes and quizzes, and `openai/gpt-oss-120b` handles tips and search phrases, so each has its own free daily limit.
 - **Search:** Tavily Search API, limited to trusted domains
 - **Video checks:** YouTube oEmbed, which needs no key
@@ -115,6 +117,8 @@ TAVILY_API_KEY=your-tavily-key
 SECRET_KEY=any-long-random-text
 ```
 
+The app saves everything to a file called `revision_tool.db`. To use Postgres instead, as the live demo does with Neon, add a fourth line, `DATABASE_URL=your-postgres-connection-string`.
+
 You can make a random `SECRET_KEY` with `py -c "import secrets; print(secrets.token_hex(32))"`. Never commit `.env`; it is already listed in `.gitignore`.
 
 Start the app and open http://127.0.0.1:5000:
@@ -135,6 +139,7 @@ On Mac or Linux, use `python3` instead of `py`.
 
 ```
 app.py                  all the server code
+database.py             saving and loading: SQLite on your computer, Postgres online
 templates/
   base.html             shared layout, colours (light and dark) and styles
   _ellie.html           Ellie the mascot, drawn in SVG
@@ -150,6 +155,7 @@ templates/
   _quiz_setup.html      the quiz setup popup
   _erase.html           Erase buttons and their "Are you sure?" popup
   erase.html            the same question as a page, for browsers without JavaScript
+docs/how-it-works.md    plain-English notes on how each part was built
 docs/screenshots/       pictures for this README
 docs/ellie-expressions.svg   Ellie, the animated mascot
 requirements.txt        Python packages

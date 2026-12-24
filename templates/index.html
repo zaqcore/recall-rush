@@ -14,7 +14,11 @@
 </section>
 
 {% if online_demo %}
+{% if data_kept %}
+<p class="notice">This is a free online demo. Your notes and scores are saved for this browser, and the free AI allowance is shared by everyone. Want your own copy? <a href="https://github.com/zaqcore/recall-rush" target="_blank" rel="noopener">Get it from GitHub</a>.</p>
+{% else %}
 <p class="notice">This is a free online demo. Your notes and scores are cleared when the demo goes to sleep after 15 minutes with no visitors, and the free AI allowance is shared by everyone. To keep your data, <a href="https://github.com/zaqcore/recall-rush" target="_blank" rel="noopener">run it yourself from GitHub</a>.</p>
+{% endif %}
 {% endif %}
 
 <section class="card">

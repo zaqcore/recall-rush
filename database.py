@@ -1,0 +1,189 @@
+"""Where Recall Rush keeps its data.
+
+On your laptop the app uses a small SQLite file, revision_tool.db, with nothing to set up.
+When the DATABASE_URL setting is there (on Render), it uses a Postgres database at Neon
+instead. Render's free server forgets its files when it goes to sleep; Neon keeps them.
+
+The rest of the app talks to both in exactly the same way:
+
+    db = get_db()
+    row = db.execute("SELECT * FROM notes WHERE id = ?", (note_id,)).fetchone()
+    new_id = db.insert("INSERT INTO notes (topic) VALUES (?)", ("Water cycle",))
+    db.commit()
+    db.close()
+
+Rows work like dictionaries (row["topic"]) with either database.
+"""
+import os
+import sqlite3
+import threading
+
+from flask import g, has_app_context
+
+DATABASE = "revision_tool.db"                                  # the laptop's file
+DATABASE_URL = os.environ.get("DATABASE_URL", "").strip()     # set on Render only
+
+# ---------------------------------------------------------------- the tables
+# {id} becomes the right "number every new row" column for each database.
+TABLES = [
+    "CREATE TABLE IF NOT EXISTS notes ("
+    "id {id}, topic TEXT NOT NULL, original_text TEXT NOT NULL, "
+    "revision_html TEXT NOT NULL, created_at TEXT NOT NULL)",
+
+    "CREATE TABLE IF NOT EXISTS quiz_attempts ("
+    "id {id}, topic TEXT NOT NULL, score INTEGER NOT NULL, total INTEGER NOT NULL, "
+    "percentage REAL NOT NULL, taken_at TEXT NOT NULL)",
+
+    "CREATE TABLE IF NOT EXISTS question_results ("
+    "id {id}, attempt_id INTEGER NOT NULL, question TEXT NOT NULL, user_answer TEXT NOT NULL, "
+    "correct_answer TEXT NOT NULL, is_correct INTEGER NOT NULL)",
+
+    # Website picks, saved per set of notes and year group so they are only made once.
+    "CREATE TABLE IF NOT EXISTS topic_links ("
+    "id {id}, note_id INTEGER NOT NULL, level TEXT NOT NULL, topic TEXT NOT NULL, "
+    "site_id TEXT NOT NULL, search_term TEXT NOT NULL)",
+
+    # "How to do better" tips, saved with the attempt they were written for.
+    "CREATE TABLE IF NOT EXISTS attempt_tips ("
+    "id {id}, attempt_id INTEGER NOT NULL, topic TEXT NOT NULL, tip TEXT NOT NULL)",
+
+    # Quizzes waiting to be answered. A 15-question quiz is too big for a cookie,
+    # so it lives here until it is submitted.
+    "CREATE TABLE IF NOT EXISTS quizzes ("
+    "id {id}, note_id INTEGER NOT NULL, num_questions INTEGER NOT NULL, difficulty TEXT NOT NULL, "
+    "questions_json TEXT NOT NULL, submitted INTEGER NOT NULL DEFAULT 0, created_at TEXT NOT NULL)",
+
+    # When each visitor last pressed "Erase progress": only quizzes after this count on Progress.
+    "CREATE TABLE IF NOT EXISTS progress_resets (user_id TEXT PRIMARY KEY, reset_at TEXT NOT NULL)",
+]
+
+# Columns added as the app grew. Older databases get them here; old data is kept.
+ADDED_COLUMNS = [
+    ("notes", "user_id", "TEXT"),
+    ("quiz_attempts", "note_id", "INTEGER"),
+    ("quiz_attempts", "user_id", "TEXT"),
+    ("quiz_attempts", "difficulty", "TEXT"),
+    ("quiz_attempts", "quiz_id", "INTEGER"),
+    ("question_results", "options", "TEXT"),
+    ("question_results", "explanation", "TEXT"),
+    ("question_results", "topic", "TEXT"),
+    ("topic_links", "url", "TEXT"),
+    ("topic_links", "kind", "TEXT"),
+    ("topic_links", "version", "INTEGER"),
+    ("topic_links", "title", "TEXT"),
+    ("quizzes", "user_id", "TEXT"),
+]
+
+# Lookups the app does on every page, so Postgres doesn't read whole tables.
+INDEXES = [
+    "CREATE INDEX IF NOT EXISTS notes_user ON notes (user_id)",
+    "CREATE INDEX IF NOT EXISTS attempts_user ON quiz_attempts (user_id)",
+    "CREATE INDEX IF NOT EXISTS results_attempt ON question_results (attempt_id)",
+    "CREATE INDEX IF NOT EXISTS tips_attempt ON attempt_tips (attempt_id)",
+    "CREATE INDEX IF NOT EXISTS links_note ON topic_links (note_id, level)",
+    "CREATE INDEX IF NOT EXISTS quizzes_user ON quizzes (user_id)",
+]
+
+
+def using_postgres():
+    return bool(DATABASE_URL)
+
+
+# ---------------------------------------------------------------- one connection
+
+class Database:
+    """One connection to whichever database is in use."""
+
+    def __init__(self, conn, postgres):
+        self.conn = conn
+        self.postgres = postgres
+        self.closed = False
+        if has_app_context():
+            # Anything a page forgets to close is closed when the page is finished
+            g.setdefault("open_dbs", []).append(self)
+
+    def execute(self, sql, params=()):
+        if self.postgres:
+            sql = sql.replace("?", "%s")   # Postgres writes its blanks as %s
+        return self.conn.execute(sql, params)
+
+    def insert(self, sql, params=()):
+        """Run an INSERT and give back the new row's id."""
+        if self.postgres:
+            return self.execute(sql + " RETURNING id", params).fetchone()["id"]
+        return self.conn.execute(sql, params).lastrowid
+
+    def commit(self):
+        self.conn.commit()
+
+    def close(self):
+        if self.closed:
+            return
+        self.closed = True
+        if self.postgres:
+            if self.conn.info.transaction_status != 0:   # anything not committed is undone
+                self.conn.rollback()
+            _postgres_pool().putconn(self.conn)
+        else:
+            self.conn.close()
+
+
+def get_db():
+    """Open a connection. Close it with db.close() when you're done."""
+    if using_postgres():
+        return Database(_postgres_pool().getconn(), postgres=True)
+    conn = sqlite3.connect(DATABASE)
+    conn.row_factory = sqlite3.Row
+    _create_tables(conn, postgres=False)   # cheap on a local file, and survives it being deleted
+    return Database(conn, postgres=False)
+
+
+def close_open_dbs(_error=None):
+    """Called by Flask at the end of every page."""
+    for db in g.pop("open_dbs", []):
+        db.close()
+
+
+# ---------------------------------------------------------------- setting up
+
+def _create_tables(conn, postgres):
+    run = conn.execute
+    for sql in TABLES:
+        run(sql.format(id="SERIAL PRIMARY KEY" if postgres else "INTEGER PRIMARY KEY AUTOINCREMENT"))
+    for table, column, kind in ADDED_COLUMNS:
+        if postgres:
+            run(f"ALTER TABLE {table} ADD COLUMN IF NOT EXISTS {column} {kind}")
+        elif column not in [r["name"] for r in run(f"PRAGMA table_info({table})")]:
+            run(f"ALTER TABLE {table} ADD COLUMN {column} {kind}")
+    for sql in INDEXES:
+        run(sql)
+    conn.commit()
+
+
+_pool = None
+_pool_lock = threading.Lock()
+
+
+def _postgres_pool():
+    """A few connections kept open and shared, so each page doesn't wait to connect to Neon."""
+    global _pool
+    if _pool is None:
+        with _pool_lock:
+            if _pool is None:
+                from psycopg.rows import dict_row
+                from psycopg_pool import ConnectionPool
+                pool = ConnectionPool(
+                    DATABASE_URL,
+                    min_size=0,                      # keep none open when nobody's using the site,
+                    max_idle=60,                     # so Neon can go to sleep and save free hours
+                    max_size=8,                      # one for each of gunicorn's 8 threads
+                    check=ConnectionPool.check_connection,   # make sure a connection still works first
+                    kwargs={"row_factory": dict_row, "prepare_threshold": None},
+                    open=True,
+                )
+                with pool.connection() as conn:
+                    # Only one server at a time sets up the tables
+                    conn.execute("SELECT pg_advisory_xact_lock(7316)")
+                    _create_tables(conn, postgres=True)
+                _pool = pool
+    return _pool

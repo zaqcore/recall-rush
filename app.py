@@ -3,7 +3,6 @@ import json
 import os
 import re
 import secrets
-import sqlite3
 import time
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta
@@ -16,6 +15,8 @@ import requests
 from dotenv import load_dotenv
 from flask import Flask, abort, make_response, redirect, render_template, request, session
 from markupsafe import Markup, escape
+
+from database import DATABASE, close_open_dbs, get_db, using_postgres
 from pptx import Presentation
 
 load_dotenv()
@@ -32,7 +33,6 @@ SEARCH_KEY = os.getenv("TAVILY_API_KEY")  # free web search (app.tavily.com), fi
 SEARCH_URL = "https://api.tavily.com/search"
 OEMBED_URL = "https://www.youtube.com/oembed"  # free, no key: tells us a video's title and channel
 MAX_CHARS = 12000
-DATABASE = "revision_tool.db"
 WEAK_THRESHOLD = 60  # a topic below this percentage counts as weak
 MIN_ANSWERS = 2      # answers needed on a topic before we judge it
 LEVEL_UP_STREAK = 3  # perfect scores in a row before we suggest a harder level
@@ -204,6 +204,7 @@ def inject_settings():
         "question_counts": QUESTION_COUNTS,
         "difficulties": DIFFICULTIES,
         "online_demo": os.getenv("RENDER") == "true",
+        "data_kept": using_postgres(),   # saved in Neon, so it lasts when the demo sleeps
     }
 
 
@@ -228,96 +229,9 @@ def slug(name):
 
 # ---------------------------------------------------------------- database
 
-def add_column_if_missing(db, table, column, column_type):
-    """Add a column to an existing table if it is not there yet."""
-    existing = [row["name"] for row in db.execute(f"PRAGMA table_info({table})")]
-    if column not in existing:
-        db.execute(f"ALTER TABLE {table} ADD COLUMN {column} {column_type}")
-
-
-def get_db():
-    """Connect to the SQLite database and make sure every table exists."""
-    db = sqlite3.connect(DATABASE)
-    db.row_factory = sqlite3.Row
-    db.execute(
-        "CREATE TABLE IF NOT EXISTS notes ("
-        "id INTEGER PRIMARY KEY AUTOINCREMENT, "
-        "topic TEXT NOT NULL, "
-        "original_text TEXT NOT NULL, "
-        "revision_html TEXT NOT NULL, "
-        "created_at TEXT NOT NULL)"
-    )
-    db.execute(
-        "CREATE TABLE IF NOT EXISTS quiz_attempts ("
-        "id INTEGER PRIMARY KEY AUTOINCREMENT, "
-        "topic TEXT NOT NULL, "
-        "score INTEGER NOT NULL, "
-        "total INTEGER NOT NULL, "
-        "percentage REAL NOT NULL, "
-        "taken_at TEXT NOT NULL)"
-    )
-    db.execute(
-        "CREATE TABLE IF NOT EXISTS question_results ("
-        "id INTEGER PRIMARY KEY AUTOINCREMENT, "
-        "attempt_id INTEGER NOT NULL, "
-        "question TEXT NOT NULL, "
-        "user_answer TEXT NOT NULL, "
-        "correct_answer TEXT NOT NULL, "
-        "is_correct INTEGER NOT NULL, "
-        "FOREIGN KEY (attempt_id) REFERENCES quiz_attempts(id))"
-    )
-    # Website picks, saved per set of notes and year group so they are only made once.
-    db.execute(
-        "CREATE TABLE IF NOT EXISTS topic_links ("
-        "id INTEGER PRIMARY KEY AUTOINCREMENT, "
-        "note_id INTEGER NOT NULL, "
-        "level TEXT NOT NULL, "
-        "topic TEXT NOT NULL, "
-        "site_id TEXT NOT NULL, "
-        "search_term TEXT NOT NULL)"
-    )
-    # "How to do better" tips, saved with the attempt they were written for.
-    db.execute(
-        "CREATE TABLE IF NOT EXISTS attempt_tips ("
-        "id INTEGER PRIMARY KEY AUTOINCREMENT, "
-        "attempt_id INTEGER NOT NULL, "
-        "topic TEXT NOT NULL, "
-        "tip TEXT NOT NULL)"
-    )
-    # Quizzes waiting to be answered. A 15-question quiz is too big for a cookie,
-    # so it lives here until it is submitted.
-    db.execute(
-        "CREATE TABLE IF NOT EXISTS quizzes ("
-        "id INTEGER PRIMARY KEY AUTOINCREMENT, "
-        "note_id INTEGER NOT NULL, "
-        "num_questions INTEGER NOT NULL, "
-        "difficulty TEXT NOT NULL, "
-        "questions_json TEXT NOT NULL, "
-        "submitted INTEGER NOT NULL DEFAULT 0, "
-        "created_at TEXT NOT NULL)"
-    )
-    # When each visitor last pressed "Erase progress": only quizzes after this count on Progress.
-    db.execute(
-        "CREATE TABLE IF NOT EXISTS progress_resets ("
-        "user_id TEXT PRIMARY KEY, "
-        "reset_at TEXT NOT NULL)"
-    )
-    # Columns added as the app grew. Older databases get them here; old data is kept.
-    add_column_if_missing(db, "notes", "user_id", "TEXT")
-    add_column_if_missing(db, "quiz_attempts", "note_id", "INTEGER")
-    add_column_if_missing(db, "quiz_attempts", "user_id", "TEXT")
-    add_column_if_missing(db, "quiz_attempts", "difficulty", "TEXT")
-    add_column_if_missing(db, "quiz_attempts", "quiz_id", "INTEGER")
-    add_column_if_missing(db, "question_results", "options", "TEXT")
-    add_column_if_missing(db, "question_results", "explanation", "TEXT")
-    add_column_if_missing(db, "question_results", "topic", "TEXT")
-    add_column_if_missing(db, "topic_links", "url", "TEXT")
-    add_column_if_missing(db, "topic_links", "kind", "TEXT")
-    add_column_if_missing(db, "topic_links", "version", "INTEGER")
-    add_column_if_missing(db, "topic_links", "title", "TEXT")
-    add_column_if_missing(db, "quizzes", "user_id", "TEXT")
-    db.commit()
-    return db
+# Saving and loading lives in database.py: SQLite on the laptop, Postgres (Neon) on Render.
+app.teardown_appcontext(close_open_dbs)
+print("Recall Rush is saving to " + ("the Neon (Postgres) database" if using_postgres() else DATABASE), flush=True)
 
 
 def get_note(note_id):
@@ -1265,12 +1179,11 @@ def revise():
         topic = name_topics(get_topic_list(revision_html), fallback_name)
 
         db = get_db()
-        cursor = db.execute(
+        note_id = db.insert(
             "INSERT INTO notes (topic, original_text, revision_html, created_at, user_id) "
             "VALUES (?, ?, ?, ?, ?)",
             (topic, text, revision_html, datetime.now().isoformat(), current_user()),
         )
-        note_id = cursor.lastrowid
         db.commit()
         db.close()
 
@@ -1330,13 +1243,12 @@ def quiz():
             )
 
         db = get_db()
-        cursor = db.execute(
+        quiz_id = db.insert(
             "INSERT INTO quizzes (note_id, num_questions, difficulty, questions_json, created_at, user_id) "
             "VALUES (?, ?, ?, ?, ?, ?)",
             (note["id"], num_questions, difficulty, json.dumps(questions),
              datetime.now().isoformat(), current_user()),
         )
-        quiz_id = cursor.lastrowid
         db.commit()
         db.close()
         # Send the browser to the quiz's own address. Going Back later lands there,
@@ -1427,14 +1339,13 @@ def submit_quiz():
     total = len(questions)
 
     db = get_db()
-    cursor = db.execute(
+    attempt_id = db.insert(
         "INSERT INTO quiz_attempts "
         "(topic, score, total, percentage, taken_at, note_id, user_id, difficulty, quiz_id) "
         "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
         (topic, score, total, round(score / total * 100, 1), datetime.now().isoformat(),
          note_id, current_user(), difficulty, quiz_id),
     )
-    attempt_id = cursor.lastrowid
     for r in results:
         db.execute(
             "INSERT INTO question_results "
@@ -1520,7 +1431,8 @@ def erase(what):
     uid = current_user()
     db = get_db()
     if what == "progress":
-        db.execute("INSERT OR REPLACE INTO progress_resets (user_id, reset_at) VALUES (?, ?)",
+        db.execute("INSERT INTO progress_resets (user_id, reset_at) VALUES (?, ?) "
+                   "ON CONFLICT (user_id) DO UPDATE SET reset_at = excluded.reset_at",
                    (uid, datetime.now().isoformat()))
     else:
         mine = "SELECT id FROM quiz_attempts WHERE user_id = ?"
