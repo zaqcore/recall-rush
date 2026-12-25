@@ -1,9 +1,11 @@
 {% extends "base.html" %}
 {% import "_ellie.html" as e %}
+{% import "_google_button.html" as g %}
 
 {% block title %}Create your account - Recall Rush{% endblock %}
 
 {% block head %}
+{% if google_on %}{{ g.font() }}{% endif %}
 {% if turnstile_site_key %}<script src="https://challenges.cloudflare.com/turnstile/v0/api.js" async defer></script>{% endif %}
 {% endblock %}
 
@@ -20,6 +22,14 @@
     </div>
 
     {% if error %}<p class="error-box" role="alert">{{ error }}</p>{% endif %}
+
+    {% if google_on %}
+    <div class="google-way">
+        {{ g.link("signup") }}
+        <p class="hint">For ages 13 and over. You'll still choose a username: we don't keep your email or name.</p>
+    </div>
+    <p class="or-line"><span>or make one with a username and password</span></p>
+    {% endif %}
 
     <form action="/signup" method="POST" id="signup-form" novalidate>
         <fieldset class="choice-group">

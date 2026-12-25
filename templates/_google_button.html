@@ -1,0 +1,23 @@
+{# Continue with Google, drawn the way Google's branding rules ask
+   (developers.google.com/identity/branding-guidelines): Google's own "G" file, unchanged,
+   Google Sans Medium 14/20, white with a #747775 edge (dark: #131314 with #8E918F),
+   12px before the G, 10px after it, 12px after the text.
+   The G comes from Google's signin-assets.zip and is used only on this button. #}
+
+{% macro font() %}
+<link href="https://fonts.googleapis.com/css2?family=Google+Sans:wght@500&display=swap" rel="stylesheet">
+{% endmacro %}
+
+{% macro link(intent="signin", text="Continue with Google") %}
+<a class="gsi-button" href="/auth/google?intent={{ intent }}">
+    <img class="gsi-logo" src="/static/google-g.svg" alt="" width="20" height="20">
+    <span class="gsi-text">{{ text }}</span>
+</a>
+{% endmacro %}
+
+{% macro submit(text="Continue with Google") %}
+<button type="submit" class="gsi-button">
+    <img class="gsi-logo" src="/static/google-g.svg" alt="" width="20" height="20">
+    <span class="gsi-text">{{ text }}</span>
+</button>
+{% endmacro %}

@@ -1,8 +1,11 @@
 {% extends "base.html" %}
 {% import "_icons.html" as icons %}
 {% import "_ellie.html" as e %}
+{% import "_google_button.html" as g %}
 
 {% block title %}Settings - Recall Rush{% endblock %}
+
+{% block head %}{% if google_on and not has_google %}{{ g.font() }}{% endif %}{% endblock %}
 
 {% block body_class %}quiet{% endblock %}
 
@@ -31,6 +34,7 @@
     </section>
 
     <section class="card" id="password">
+        {% if has_password %}
         <h2>Change password</h2>
         {% if errors.password %}<p class="error-box" role="alert">{{ errors.password }}</p>{% endif %}
         {% if done and request.args.get("done") == "password" %}<p class="saved-box" role="status">{{ done }}</p>{% endif %}
@@ -50,8 +54,58 @@
             </div>
             <div class="actions"><button type="submit" class="btn">Change password</button></div>
         </form>
+        {% else %}
+        <h2>Add a password</h2>
+        <p class="muted">You sign in with Google. Add a password so you can also sign in with your username, for example if Google is blocked at school.</p>
+        {% if errors.password %}<p class="error-box" role="alert">{{ errors.password }}</p>{% endif %}
+        <form action="/settings/password" method="POST">
+            <div class="field">
+                <label class="field-label" for="pw-new">New password</label>
+                <input class="text-input" type="password" id="pw-new" name="password" required minlength="8" maxlength="128" autocomplete="new-password" aria-describedby="pw-hint">
+                <p class="hint" id="pw-hint">At least 8 characters. You'll get a recovery code too, in case you forget it.</p>
+            </div>
+            <div class="field">
+                <label class="field-label" for="pw-confirm">Type it again</label>
+                <input class="text-input" type="password" id="pw-confirm" name="confirm" required minlength="8" maxlength="128" autocomplete="new-password">
+            </div>
+            <div class="actions"><button type="submit" class="btn">Add password</button></div>
+        </form>
+        {% endif %}
     </section>
 
+    {% if google_on or has_google %}
+    <section class="card" id="google">
+        <h2>Google sign-in</h2>
+        {% if errors.google %}<p class="error-box" role="alert">{{ errors.google }}</p>{% endif %}
+        {% if done and request.args.get("done") in ("google", "google_off") %}<p class="saved-box" role="status">{{ done }}</p>{% endif %}
+        {% if has_google %}
+        <p class="muted">Your account is connected to Google, so you can sign in with <strong>Continue with Google</strong>.</p>
+        {% if has_password %}
+        <form action="/settings/google/disconnect" method="POST">
+            <div class="field">
+                <label class="field-label" for="google-current">Your password</label>
+                <input class="text-input" type="password" id="google-current" name="current" required maxlength="128" autocomplete="current-password">
+            </div>
+            <div class="actions"><button type="submit" class="btn btn-secondary">Disconnect Google</button></div>
+        </form>
+        {% else %}
+        <p class="hint">To disconnect Google, add a password first, so you can still sign in.</p>
+        {% endif %}
+        {% else %}
+        <p class="muted">Sign in with your Google account as well as your password. We keep only Google's ID number for you, not your email or name. For ages 13 and over.</p>
+        <form action="/settings/google/connect" method="POST">
+            <div class="field">
+                <label class="field-label" for="google-current">Your password</label>
+                <input class="text-input" type="password" id="google-current" name="current" required maxlength="128" autocomplete="current-password">
+            </div>
+            <label class="check-line"><input type="checkbox" name="age" value="13plus" required> I'm 13 or over</label>
+            <div class="actions">{{ g.submit("Connect Google") }}</div>
+        </form>
+        {% endif %}
+    </section>
+    {% endif %}
+
+    {% if has_password %}
     <section class="card" id="code">
         <h2>Recovery code</h2>
         <p class="muted">Lost your recovery code? Get a new one. Your old code will stop working.</p>
@@ -64,6 +118,7 @@
             <div class="actions"><button type="submit" class="btn btn-secondary">Get a new code</button></div>
         </form>
     </section>
+    {% endif %}
 
     <section class="card danger-card" id="delete">
         <h2>Delete account</h2>
@@ -71,8 +126,13 @@
         {% if errors.delete %}<p class="error-box" role="alert">{{ errors.delete }}</p>{% endif %}
         <form action="/settings/delete" method="POST" id="delete-form">
             <div class="field">
+                {% if has_password %}
                 <label class="field-label" for="delete-current">Your password</label>
                 <input class="text-input" type="password" id="delete-current" name="current" required maxlength="128" autocomplete="current-password" aria-describedby="delete-check">
+                {% else %}
+                <label class="field-label" for="delete-current">Type your username to confirm</label>
+                <input class="text-input" type="text" id="delete-current" name="current" required maxlength="16" autocomplete="off" autocapitalize="off" spellcheck="false" aria-describedby="delete-check">
+                {% endif %}
                 <p class="name-check bad" id="delete-check" aria-live="polite"></p>
             </div>
             <div class="actions"><button type="submit" class="btn btn-danger" id="delete-open">Delete my account</button></div>
@@ -104,7 +164,7 @@
         if (!popup.showModal) return;
         open.addEventListener("click", function (ev) {
             ev.preventDefault();
-            if (!password.value) { note.textContent = "Type your password first."; password.focus(); return; }
+            if (!password.value) { note.textContent = password.type === "password" ? "Type your password first." : "Type your username first."; password.focus(); return; }
             note.textContent = "";
             popup.showModal();
             popup.querySelector("[autofocus]").focus();   // "Keep my account" is the safe default

@@ -207,3 +207,62 @@ Two new test files: 49 checks on the pages themselves (order of things on each p
 
 > "I had a separate AI agent critique screenshots of every page against a written brief, so the work wasn't marking itself. It scored the welcome screen 5 out of 10, I fixed what it found, and a second pass scored it 7.5. The side doodles are one SVG tile shown on two CSS layers with masks, so they never sit behind the content and don't appear on phones."
 
+
+## Stage 3: Continue with Google (December 2026)
+
+> **Status: parked.** This is built and tested, but it lives only on the `google-sign-in` branch and is not on the live site. On 25 Dec 2026 I decided the username sign-up is enough for now. The reasons: Google sign-in is only for 13 and over, school Google accounts are often blocked by the school, Google shows an "app is being tested" note until the app is verified (which needs a web address I own), and "no email, no real name" is a better privacy story for an app used by children.
+>
+> **To finish it later:**
+> 1. **The button image.** Google's `signin-assets.zip` only has finished "Sign in with Google" buttons, not the "G" on its own. Either use Google's own button files unchanged (light and dark, with the words "Sign in with Google"), or get Google's standalone G logo file for the custom "Continue with Google" button. The page currently points at `static/google-g.svg`, which isn't there yet.
+> 2. **The design critic's fixes.**
+>    - On the "Nearly there!" page, show every missing item next to its field.
+>    - Merge Settings' password, Google and recovery code cards into one "Signing in" card, so the password isn't asked for four times.
+>    - On the recovery code page, say Google is another way back in.
+>    - Keep the "or use a username" divider on one line on phones.
+>    - Make the wording about 13+ and the email the same everywhere.
+> 3. **Google Cloud.** Make the Web client with the three redirect URIs, and put `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` in `.env` and on Render.
+> 4. **Before going public**, get a web address for Recall Rush and ask Google to verify the app, so the "being tested" note goes.
+
+### The problem
+
+Many pupils already have a Google account and don't want another password to remember. But Recall Rush is used by children, so it mustn't collect real names or emails, and the agreed plan says Google sign-in is for ages 13 and over.
+
+### The fix
+
+- **Continue with Google** on the Sign in and Create account pages, drawn the way Google's branding rules require: Google's own "G" file, Google Sans, Google's colours for light and dark.
+- **The first time**, Google sends you back to a short "Nearly there!" page: your year group, a username (with the same live check and AI safety check), and a tick for "I'm 13 or over". No password or recovery code is needed, because Google is how you get back in.
+- **Next time**, Continue with Google signs you straight in. Anything you made as a guest moves into your account, just like a normal sign-in.
+- **Settings:** connect Google to an account you already have, disconnect it (only if you also have a password, so nobody gets locked out), or add a password to a Google-only account. A Google-only account deletes itself by typing its username instead of a password.
+- **Friendly errors:** pressing Cancel at Google, a school Google account the school has blocked, or a sign-in that took too long all show a plain message, not a crash.
+
+### How the code does it
+
+- `google_auth.py` follows Google's "authorization code" flow for websites with a server (OpenID Connect):
+  1. Continue with Google sends you to Google with our app's id and two random values, **state** and **nonce**, which are also kept in your session cookie.
+  2. Google sends you back to `/auth/google/callback` with the state and a **one-time code**. If the state doesn't match the one we saved, we stop: that's how we know the sign-in was started by you, in this browser.
+  3. Our server swaps the code for an **ID token**, talking straight to Google over HTTPS with our secret key. Google's guide says a token that arrives this way can be trusted without checking its signature, and we never accept a token from the browser.
+  4. We check the token is from Google (`iss`), meant for our app (`aud`), not out of date (`exp`), and carries our nonce. Then we use only `sub`, Google's ID number for the account, which never changes.
+- We ask Google for `openid email` (Google needs openid plus email or profile). The email isn't saved anywhere: only `sub`, in a new column `accounts.google_sub` with a **unique index**, so one Google account can only ever belong to one Recall Rush account.
+- A Google-only account stores an empty password and recovery code. An empty one never matches anything, so nobody can sign in to it with a password.
+- On Render, requests reach the app inside Render's network as plain `http`, so the address we give Google is always built with `https` there. Otherwise Google would refuse it, because the address must match the one saved in Google Cloud exactly.
+- The keys, `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET`, live in `.env` on the laptop and in Render's Environment. Without them the Google button simply doesn't show.
+
+### How it was tested
+
+A fake Google stands in for the real one, because tests must never sign in to real Google accounts. 99 checks test every rule on Google's answer (wrong issuer, wrong app, out of date, wrong nonce, broken tokens, Google unreachable). They also cover a wrong or reused state, Cancel, school blocks, the first-time page with every mistake, signing back in, guest work moving, a Google-only account refusing passwords, two tabs racing with the same Google account, the daily new-account limit, and all of Settings. 36 browser checks press the real buttons on a phone, in light and dark, with a pretend Google that sends you straight back. They check Google's colours, font and spacing, and that nothing scrolls sideways.
+
+### Words worth knowing
+
+| Word | What it means here |
+| --- | --- |
+| OAuth / OpenID Connect | The standard way one website lets you sign in with your account on another, without giving it your password |
+| Authorization code | A one-time code Google gives the browser, which only our server (with its secret) can swap for the real answer |
+| ID token | Google's signed note saying who you are. Its middle part holds the facts ("claims") |
+| State | A random value that proves the sign-in coming back is the one this browser started (stops "login CSRF") |
+| Nonce | A random value inside the ID token, so an old token can't be replayed |
+| `sub` | "Subject": Google's ID number for a Google account. It never changes, unlike an email address |
+| Redirect URI | The exact address Google is allowed to send people back to, saved in Google Cloud |
+
+### If someone asks you about it
+
+> "I added Sign in with Google using the OpenID Connect code flow written by hand, without a library, so I understand every step. The state value stops someone else starting a sign-in for you, the code is swapped server to server with our secret, and I check the issuer, audience, expiry and nonce before trusting it. I only store Google's `sub`, never the email, because the users are children, and a unique index makes sure one Google account maps to one user."

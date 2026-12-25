@@ -15,8 +15,13 @@
             <input type="hidden" name="confirm" value="yes">
             <input type="hidden" name="from" value="page">
             <div class="field" style="text-align: left;">
+                {% if has_password %}
                 <label class="field-label" for="delete-current">Your password</label>
                 <input class="text-input" type="password" id="delete-current" name="current" required maxlength="128" autocomplete="current-password">
+                {% else %}
+                <label class="field-label" for="delete-current">Type your username to confirm</label>
+                <input class="text-input" type="text" id="delete-current" name="current" required maxlength="16" autocomplete="off" autocapitalize="off" spellcheck="false">
+                {% endif %}
             </div>
             <div class="erase-actions">
                 <a class="btn btn-secondary" href="/settings" autofocus>Keep my account</a>

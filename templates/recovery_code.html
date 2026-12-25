@@ -11,6 +11,9 @@
             {% if reason == "new" %}
             <h1>You're in, {{ account.username }}!</h1>
             <p>One last thing: save your recovery code.</p>
+            {% elif reason == "added" %}
+            <h1>Password added</h1>
+            <p>You can now sign in with your username and password too. Save this recovery code in case you forget it.</p>
             {% elif reason == "code" %}
             <h1>Your new recovery code</h1>
             <p>Your old recovery code won't work now. Save this one instead.</p>
@@ -31,7 +34,7 @@
 
     <label class="check-line"><input type="checkbox" id="saved"> I've saved my recovery code</label>
     <div class="actions">
-        {% if reason == "code" %}<a class="btn" href="/settings" id="continue">Back to Settings</a>{% else %}<a class="btn" href="/" id="continue">Start revising</a>{% endif %}
+        {% if reason in ("code", "added") %}<a class="btn" href="/settings" id="continue">Back to Settings</a>{% else %}<a class="btn" href="/" id="continue">Start revising</a>{% endif %}
     </div>
 </section>
 {% endblock %}

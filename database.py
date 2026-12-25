@@ -94,6 +94,8 @@ ADDED_COLUMNS = [
     ("accounts", "name_flag", "TEXT"),
     # Goes up by one when the password changes, which signs out every other device
     ("accounts", "session_gen", "INTEGER"),
+    # Google's ID number for the account (its "sub"), if it signs in with Google. Never the email.
+    ("accounts", "google_sub", "TEXT"),
 ]
 
 # Lookups the app does on every page, so Postgres doesn't read whole tables.
@@ -108,6 +110,8 @@ INDEXES = [
     "CREATE INDEX IF NOT EXISTS tries_ip ON sign_in_attempts (ip_key, at)",
     "CREATE INDEX IF NOT EXISTS signups_device ON signups (device, at)",
     "CREATE INDEX IF NOT EXISTS signups_ip ON signups (ip_key, at)",
+    # One Recall Rush account per Google account (accounts without Google leave it empty)
+    "CREATE UNIQUE INDEX IF NOT EXISTS accounts_google ON accounts (google_sub)",
 ]
 
 

@@ -13,6 +13,10 @@
     <div class="greeting-art">{{ e.ellie("happy", 118, "Ellie, the Recall Rush elephant, smiling") }}</div>
 </section>
 
+{% if account and request.args.get("joined") == "google" %}
+<p class="notice" role="status">You're in, <strong>{{ account.username }}</strong>! Next time, tap <strong>Continue with Google</strong> on the Sign in page.</p>
+{% endif %}
+
 {% if account and request.args.get("renamed") %}
 <p class="notice">Thanks! Your new username is <strong>{{ account.username }}</strong>.</p>
 {% endif %}

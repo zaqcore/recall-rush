@@ -16,6 +16,12 @@ Safety:
 - new accounts are limited per device and per internet connection each day
 - a bot check (Cloudflare Turnstile) runs when the keys are set; tests and laptops skip it
 
+Continue with Google (13 and over) is the other way in: see google_auth.py for how the
+sign-in itself is checked. We keep only Google's ID number for the account (google_sub),
+never the email, name or photo. A Google-only account has no password and no recovery
+code (both are stored empty, and an empty one never matches); it can add a password in
+Settings. The first time someone uses Google, they pick a year group and a username.
+
 Usernames get two checks: the word list in usernames.py (instant, as you type) and an AI
 safety model in moderation.py (when you press Create account). If the AI can't be asked,
 the name waits ("pending") and is checked again on a later visit. A name that fails, even
@@ -31,6 +37,7 @@ import requests
 from flask import Blueprint, current_app, jsonify, make_response, redirect, render_template, request, session
 from werkzeug.security import check_password_hash, generate_password_hash
 
+import google_auth
 import moderation
 import usernames
 from database import get_db
@@ -43,6 +50,8 @@ CONNECTION_LIMIT = 20          # wrong tries from one internet connection in 15 
 SIGNUPS_PER_DEVICE = 3         # new accounts per browser per day
 SIGNUPS_PER_CONNECTION = 20    # per internet connection per day (a school shares one)
 GUEST_HOURS = 12               # "Try without an account" lasts this long, then we ask again
+GOOGLE_MINUTES = 10            # a trip to Google and back must finish in this time
+GOOGLE_FINISH_MINUTES = 15     # ...and choosing a username after it, in this time
 MIN_PASSWORD = 8
 COMMON_PASSWORDS = {"password", "password1", "12345678", "123456789", "1234567890", "qwerty123",
                     "qwertyuiop", "iloveyou", "11111111", "abcd1234", "recallrush", "letmein1"}
@@ -87,12 +96,13 @@ def needs_welcome():
 
 
 def template_values():
+    shared = {"turnstile_site_key": TURNSTILE_SITE_KEY, "google_on": google_auth.enabled()}
     if signed_in():
         name = session.get("username", "")
         if session.get("name_status") == "blocked":   # don't keep showing a name that broke the rules
-            return {"account": {"username": "New name needed", "initial": "?"}, "turnstile_site_key": TURNSTILE_SITE_KEY}
-        return {"account": {"username": name, "initial": name[:1].upper()}, "turnstile_site_key": TURNSTILE_SITE_KEY}
-    return {"account": None, "turnstile_site_key": TURNSTILE_SITE_KEY}
+            return {"account": {"username": "New name needed", "initial": "?"}, **shared}
+        return {"account": {"username": name, "initial": name[:1].upper()}, **shared}
+    return {"account": None, **shared}
 
 
 def client_ip():
@@ -196,6 +206,15 @@ def note_try(db, name, ok):
     if ok:   # a good sign-in clears the wrong tries on that name
         db.execute("DELETE FROM sign_in_attempts WHERE username_key = ? AND ok = 0", (usernames.key(name),))
     db.execute("DELETE FROM sign_in_attempts WHERE at < ?", (ago(days=1),))   # old tries aren't needed
+
+
+def too_many_signups(db, device):
+    """New accounts are limited per browser and per internet connection each day."""
+    day = ago(days=1)
+    db.execute("DELETE FROM signups WHERE at < ?", (ago(days=2),))   # older ones aren't needed
+    from_device = db.execute("SELECT COUNT(*) AS n FROM signups WHERE device = ? AND at > ?", (device, day)).fetchone()["n"]
+    from_connection = db.execute("SELECT COUNT(*) AS n FROM signups WHERE ip_key = ? AND at > ?", (connection_key(), day)).fetchone()["n"]
+    return from_device >= SIGNUPS_PER_DEVICE or from_connection >= SIGNUPS_PER_CONNECTION
 
 
 def move_guest_data(db, from_uid, to_uid):
@@ -366,11 +385,7 @@ def signup():
 
     db = get_db()
     device = device_id()
-    day = ago(days=1)
-    db.execute("DELETE FROM signups WHERE at < ?", (ago(days=2),))   # older ones aren't needed
-    from_device = db.execute("SELECT COUNT(*) AS n FROM signups WHERE device = ? AND at > ?", (device, day)).fetchone()["n"]
-    from_connection = db.execute("SELECT COUNT(*) AS n FROM signups WHERE ip_key = ? AND at > ?", (connection_key(), day)).fetchone()["n"]
-    if from_device >= SIGNUPS_PER_DEVICE or from_connection >= SIGNUPS_PER_CONNECTION:
+    if too_many_signups(db, device):
         db.close()
         return again("Lots of accounts have been made here today. Please try again tomorrow.")
     if find_account(db, name):
@@ -475,6 +490,174 @@ def forgot():
     return private_page(render_template("recovery_code.html", code=code, reason="password"))
 
 
+# ---------------------------------------------------------------- Continue with Google (Stage 3)
+
+GOOGLE_PROBLEMS = {
+    "access_denied": "Google sign-in was cancelled. You can try again, or use a username and password.",
+    "blocked": "Google didn't let that account sign in. School Google accounts are sometimes blocked by the school. "
+               "Try a personal Google account, or use a username and password.",
+    "expired": "That sign-in took too long, or started in another tab. Please try again.",
+    "failed": "We couldn't finish signing in with Google. Please try again in a minute.",
+    "taken": "That Google account is already connected to a different Recall Rush account.",
+    "off": "Continue with Google isn't switched on here yet. Use a username and password.",
+}
+
+
+def google_callback_url():
+    """Must match one of the addresses saved in Google Cloud exactly. Render passes requests
+    on inside its own network as plain http, so on Render it is always https."""
+    scheme = "https" if os.getenv("RENDER") else request.scheme
+    return f"{scheme}://{request.host}/auth/google/callback"
+
+
+def go_to_google(intent, account_id=None):
+    """Remember a fresh state and nonce for this one trip, then send the browser to Google."""
+    state, nonce = google_auth.new_secret(), google_auth.new_secret()
+    session["google_trip"] = {"state": state, "nonce": nonce, "intent": intent, "at": now(), "account_id": account_id}
+    return redirect(google_auth.sign_in_url(google_callback_url(), state, nonce))
+
+
+def google_problem(intent, problem):
+    message = GOOGLE_PROBLEMS[problem]
+    if intent == "connect" and signed_in():
+        return settings_page({"google": message}, 400)
+    if intent == "signup":
+        return render_template("signup.html", form={"username": "", "year_group": session.get("level", "")}, error=message), 400
+    return render_template("signin.html", username="", error=message), 400
+
+
+@bp.route("/auth/google")
+def google_start():
+    """Continue with Google, from the Sign in or Create account page."""
+    intent = "signup" if request.args.get("intent") == "signup" else "signin"
+    if signed_in():
+        return redirect("/")
+    if not google_auth.enabled():
+        return google_problem(intent, "off")
+    return go_to_google(intent)
+
+
+@bp.route("/auth/google/callback")
+def google_callback():
+    """Google sends the browser back here with a one-time code, or with an error."""
+    trip = session.pop("google_trip", None) or {}
+    intent = trip.get("intent", "signin")
+    error = request.args.get("error")
+    if error:
+        return google_problem(intent, "access_denied" if error == "access_denied" else "blocked")
+    state = request.args.get("state", "")
+    if not trip or not google_auth.same(state, trip.get("state", "")) or trip.get("at", "") < ago(minutes=GOOGLE_MINUTES):
+        return google_problem(intent, "expired")
+    if not google_auth.enabled():
+        return google_problem(intent, "off")
+    try:
+        id_token = google_auth.exchange(request.args.get("code", ""), google_callback_url())
+        sub = google_auth.check_claims(google_auth.read_claims(id_token), trip["nonce"])
+    except google_auth.GoogleError as err:
+        current_app.logger.warning("Google sign-in didn't finish: %s", err)   # never the token itself
+        return google_problem(intent, "failed")
+
+    db = get_db()
+    owner = db.execute("SELECT * FROM accounts WHERE google_sub = ?", (sub,)).fetchone()
+
+    if intent == "connect":
+        # Settings > Connect Google: add this Google account to the account that's signed in
+        if not signed_in() or session.get("account_id") != trip.get("account_id"):
+            db.close()
+            return google_problem("signin", "expired")
+        if owner and owner["id"] != session["account_id"]:
+            db.close()
+            return google_problem(intent, "taken")
+        try:
+            db.execute("UPDATE accounts SET google_sub = ? WHERE id = ?", (sub, session["account_id"]))
+            db.commit()
+        except Exception:   # the same Google account was connected somewhere else a moment ago
+            db.rollback()
+            db.close()
+            return google_problem(intent, "taken")
+        db.close()
+        return redirect("/settings?done=google#google")
+
+    if owner:
+        # A Google account we know: sign straight in, and bring along anything made as a guest
+        move_guest_data(db, session.get("uid"), owner["data_uid"])
+        db.execute("UPDATE accounts SET last_signed_in = ? WHERE id = ?", (now(), owner["id"]))
+        db.commit()
+        db.close()
+        start_session(owner)
+        return redirect("/")
+
+    # A Google account we haven't seen: choose a year group and username to finish
+    db.close()
+    session["google_new"] = {"sub": sub, "at": now()}
+    return redirect("/signup/google")
+
+
+@bp.route("/signup/google", methods=["GET", "POST"])
+def google_finish():
+    """The first time with Google: year group, username, and "I'm 13 or over"."""
+    if signed_in():
+        return redirect("/")
+    pending = session.get("google_new") or {}
+    if not pending.get("sub") or pending.get("at", "") < ago(minutes=GOOGLE_FINISH_MINUTES):
+        session.pop("google_new", None)
+        return google_problem("signup", "expired")
+    form = {"username": "", "year_group": session.get("level", ""), "age": False}
+    if request.method == "GET":
+        return render_template("google_finish.html", form=form, error=None)
+
+    name = request.form.get("username", "").strip()
+    year = request.form.get("year_group", "")
+    form = {"username": name, "year_group": year, "age": request.form.get("age") == "13plus"}
+
+    def again(message):
+        return render_template("google_finish.html", form=form, error=message), 400
+
+    if year not in current_app.config["YEAR_GROUPS"]:
+        return again("Choose your year group.")
+    if not form["age"]:
+        return again("Continue with Google is for ages 13 and over. Under 13? Make an account with a username and password instead.")
+    problem = usernames.check(name)
+    if problem:
+        return again(problem)
+    db = get_db()
+    device = device_id()
+    if too_many_signups(db, device):
+        db.close()
+        return again("Lots of accounts have been made here today. Please try again tomorrow.")
+    if find_account(db, name):
+        db.close()
+        return again("That username is taken. Try another, or tap Suggest one.")
+    if not ai_check_allowed():
+        db.close()
+        return again(f"That's a lot of tries. Please wait {NAME_TRY_MINUTES} minutes, then try again.")
+    name_status, name_flag = ai_name_status(name)
+    if name_status == "blocked":
+        db.close()
+        return again("Please pick a kinder username.")
+    try:
+        # No password and no recovery code: Google is how this account gets back in.
+        # Empty hashes never match anything, so the username can't be used with a password.
+        account_id = db.insert(
+            "INSERT INTO accounts (username, username_key, password_hash, recovery_hash, year_group, data_uid, "
+            "created_at, last_signed_in, name_status, name_checked_at, google_sub) VALUES (?, ?, '', '', ?, ?, ?, ?, ?, ?, ?)",
+            (name, usernames.key(name), year, session["uid"], now(), now(), name_status, now(), pending["sub"]))
+        db.execute("INSERT INTO signups (ip_key, device, at) VALUES (?, ?, ?)", (connection_key(), device, now()))
+        db.commit()
+    except Exception:   # the name, or this Google account, was used a moment ago
+        db.rollback()
+        taken_google = db.execute("SELECT id FROM accounts WHERE google_sub = ?", (pending["sub"],)).fetchone()
+        db.close()
+        if taken_google:
+            session.pop("google_new", None)
+            return render_template("signin.html", username="", error="That Google account already has a Recall Rush account. Tap Continue with Google to sign in."), 409
+        return again("That username is taken. Try another, or tap Suggest one.")
+    account = db.execute("SELECT * FROM accounts WHERE id = ?", (account_id,)).fetchone()
+    db.close()
+    start_session(account)      # this also forgets google_new
+    return redirect("/?joined=google")
+
+
 @bp.route("/choose-username", methods=["GET", "POST"])
 def choose_username():
     """For an account whose username broke the rules: pick a new one. Notes and scores stay."""
@@ -522,6 +705,8 @@ def choose_username():
 SETTINGS_DONE = {
     "password": "Password changed. Any other phone or computer signed in to your account will be signed out.",
     "saved": "Saved.",
+    "google": "Google is connected. Next time you can tap Continue with Google to sign in.",
+    "google_off": "Google is disconnected. Sign in with your username and password from now on.",
 }
 
 
@@ -531,6 +716,8 @@ def my_account(db):
 
 def password_ok(db, account, password):
     """Check the password of the signed-in account. Wrong tries count towards the lock."""
+    if not account["password_hash"]:
+        return False, "Your account doesn't have a password yet. Add one under Password first."
     if too_many_tries(db, account["username"]):
         return False, f"Too many tries. For safety, please wait {LOCK_MINUTES} minutes and try again."
     if check_password_hash(account["password_hash"], password):
@@ -549,6 +736,7 @@ def settings_page(errors=None, status=200):
         joined = datetime.fromisoformat(me["created_at"])
         made = f"{joined.day} {joined:%b %Y}"   # "%-d" would crash on Windows
     return render_template("settings.html", errors=errors or {}, made=made, back="settings",
+                           has_password=bool(me and me["password_hash"]), has_google=bool(me and me["google_sub"]),
                            done=SETTINGS_DONE.get(request.args.get("done", ""))), status
 
 
@@ -566,6 +754,8 @@ def change_password():
         return redirect("/signin")
     db = get_db()
     account = my_account(db)
+    if not account["password_hash"]:
+        return add_password(db, account)
     good, problem = password_ok(db, account, request.form.get("current", ""))
     if good:
         problem = password_problem(request.form.get("password", ""), request.form.get("confirm", ""), account["username"])
@@ -578,6 +768,56 @@ def change_password():
     session["gen"] = (account["session_gen"] or 0) + 1   # this browser stays signed in; others don't
     db.close()
     return redirect("/settings?done=password#password")
+
+
+def add_password(db, account):
+    """A Google-only account adds a password, so it can also sign in with its username.
+    It gets a recovery code too, in case the password is forgotten."""
+    problem = password_problem(request.form.get("password", ""), request.form.get("confirm", ""), account["username"])
+    if problem:
+        db.close()
+        return settings_page({"password": problem}, 400)
+    code = new_recovery_code()
+    db.execute("UPDATE accounts SET password_hash = ?, recovery_hash = ? WHERE id = ?",
+               (generate_password_hash(request.form["password"]), generate_password_hash(tidy_code(code)), account["id"]))
+    db.commit()
+    db.close()
+    return private_page(render_template("recovery_code.html", code=code, reason="added"))
+
+
+@bp.route("/settings/google/connect", methods=["POST"])
+def connect_google():
+    """Add Continue with Google to an account that has a password. 13 and over."""
+    if not signed_in():
+        return redirect("/signin")
+    if not google_auth.enabled():
+        return settings_page({"google": GOOGLE_PROBLEMS["off"]}, 400)
+    db = get_db()
+    account = my_account(db)
+    good, problem = password_ok(db, account, request.form.get("current", ""))
+    db.close()
+    if not good:
+        return settings_page({"google": problem}, 400)
+    if request.form.get("age") != "13plus":
+        return settings_page({"google": "Continue with Google is for ages 13 and over."}, 400)
+    return go_to_google("connect", account["id"])
+
+
+@bp.route("/settings/google/disconnect", methods=["POST"])
+def disconnect_google():
+    """Only for accounts with a password, so nobody is left without a way back in."""
+    if not signed_in():
+        return redirect("/signin")
+    db = get_db()
+    account = my_account(db)
+    good, problem = password_ok(db, account, request.form.get("current", ""))
+    if not good:
+        db.close()
+        return settings_page({"google": problem}, 400)
+    db.execute("UPDATE accounts SET google_sub = NULL WHERE id = ?", (account["id"],))
+    db.commit()
+    db.close()
+    return redirect("/settings?done=google_off#google")
 
 
 @bp.route("/settings/recovery-code", methods=["POST"])
@@ -618,15 +858,21 @@ def delete_account():
     Without it, the same question opens as a page."""
     if not signed_in():
         return redirect("/signin")
-    if request.form.get("confirm") != "yes":
-        return render_template("delete_account.html", error=None)
     db = get_db()
     account = my_account(db)
-    good, problem = password_ok(db, account, request.form.get("current", ""))
+    if request.form.get("confirm") != "yes":
+        db.close()
+        return render_template("delete_account.html", error=None, has_password=bool(account["password_hash"]))
+    if account["password_hash"]:
+        good, problem = password_ok(db, account, request.form.get("current", ""))
+    else:
+        # A Google-only account has no password, so it types its username to show it means it
+        good = usernames.key(request.form.get("current", "").strip()) == account["username_key"]
+        problem = None if good else "That isn't your username. Type it exactly as it is."
     if not good:
         db.close()
         if request.form.get("from") == "page":
-            return render_template("delete_account.html", error=problem), 400
+            return render_template("delete_account.html", error=problem, has_password=bool(account["password_hash"])), 400
         return settings_page({"delete": problem}, 400)
     delete_everything(db, account)
     db.close()

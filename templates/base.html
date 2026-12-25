@@ -337,6 +337,27 @@
             .actions > .btn, .actions > form, .actions > form .btn, .actions > .quiz-setup-open { width: 100%; }
         }
 
+        /* Continue with Google: colours, font and spacing from Google's branding rules */
+        .gsi-button { display: inline-flex; align-items: center; justify-content: center; gap: 10px; min-height: 44px; width: 100%;
+            padding: 0 12px; border: 0; border-radius: 22px; cursor: pointer; text-decoration: none;
+            background: #FFFFFF; color: #1F1F1F; box-shadow: inset 0 0 0 1px #747775;
+            font: 500 14px/20px "Google Sans", Roboto, Arial, sans-serif; }
+        .gsi-button:hover { background: #F7F8F8; }
+        .gsi-button:focus-visible { outline: 3px solid var(--primary); outline-offset: 2px; }
+        .gsi-logo { width: 20px; height: 20px; flex-shrink: 0; }
+        .gsi-text { padding-right: 2px; }
+        .actions > .gsi-button { width: auto; padding: 0 12px; }
+        :root[data-theme="dark"] .gsi-button { background: #131314; color: #E3E3E3; box-shadow: inset 0 0 0 1px #8E918F; }
+        :root[data-theme="dark"] .gsi-button:hover { background: #1F1F20; }
+        @media (prefers-color-scheme: dark) {
+            :root:not([data-theme="light"]) .gsi-button { background: #131314; color: #E3E3E3; box-shadow: inset 0 0 0 1px #8E918F; }
+            :root:not([data-theme="light"]) .gsi-button:hover { background: #1F1F20; }
+        }
+        .google-way { display: grid; gap: 8px; margin: 4px 0 0; }
+        .google-way .hint { margin: 0; text-align: center; }
+        .or-line { display: flex; align-items: center; gap: 12px; margin: 22px 0 18px; color: var(--muted); font-size: 0.9rem; font-weight: 600; }
+        .or-line::before, .or-line::after { content: ""; flex: 1; height: 1.5px; background: var(--line); }
+
         /* Settings */
         .settings .settings-head { margin-bottom: 22px; }
         .settings .card { margin-bottom: 22px; }

@@ -54,6 +54,7 @@ She's drawn in code (SVG) and animated with CSS, so she stays sharp at any size.
 - **Light and dark mode.** It follows your device, and a Light / Dark switch in the top bar remembers your choice.
 - **Accounts without an email.** Pick your year group, a username and a password. There's no email or real name, and a one-time recovery code gets you back in if you forget your password. Or tap "Try without an account" and make one later: what you did as a guest moves into it.
 - **Safe usernames, checked twice.** A word list checks names as you type: swearing, sexual words, violence and terrorism, hate, drugs, self-harm and bullying, even when hidden (`k1ll`, `fuuuck`, `terroristbomber`), plus long numbers that could be a phone number. Then, when you press Create account, Groq's safety model `gpt-oss-safeguard-20b` judges the name against a written rulebook for a site used by children. If the AI is busy, the name waits and is checked again later. Any account whose name fails, even an old one, must pick a new name before carrying on. "Suggest one" offers made-up names like BraveOtter42.
+- **Continue with Google (13 and over).** Sign up or sign in with a Google account using Google's own sign-in page. Recall Rush keeps only Google's ID number for the account: not the email, name or photo, and you still pick a username. In Settings you can connect Google to an account you already have, disconnect it, or add a password to a Google-only account.
 - **Protected sign-ins.** Passwords are stored scrambled (scrypt). Five wrong tries lock a username for 15 minutes, new accounts are limited per device and per connection each day, and a Cloudflare Turnstile bot check guards sign-up.
 - **Your own Settings.** Tap your badge for a menu with Settings, Light / Dark and Sign out. Settings has your year group and learning style, Change password (which signs out any other device), a new recovery code, and Delete account, which removes your account and everything in it after an "Are you sure?" from nervous Ellie.
 - **Keeps your data private.** Your notes, quizzes and progress are only shown to you. The [privacy page](https://recall-rush.onrender.com/privacy) says in plain words what's kept.
@@ -102,7 +103,7 @@ Links are saved for each set of notes, so each topic is only searched once.
 - **Search:** Tavily Search API, limited to trusted domains
 - **Video checks:** YouTube oEmbed, which needs no key
 - **File reading:** pdfplumber, python-docx, python-pptx
-- **Accounts:** Flask's signed session cookie, Werkzeug's scrypt password hashing, and Cloudflare Turnstile as the free bot check
+- **Accounts:** Flask's signed session cookie, Werkzeug's scrypt password hashing, Cloudflare Turnstile as the free bot check, and Google sign-in (OpenID Connect, written by hand with `requests` in `google_auth.py`, no extra library)
 - **Frontend:** HTML, CSS and a little JavaScript, with Jinja2 templates and no frameworks. Colours are CSS variables with a light and a dark set, and every text colour passes the WCAG AA contrast check (4.5:1).
 
 ## Run it yourself
@@ -123,7 +124,7 @@ TAVILY_API_KEY=your-tavily-key
 SECRET_KEY=any-long-random-text
 ```
 
-The app saves everything to a file called `revision_tool.db`. To use Postgres instead, as the live demo does with Neon, add a line `DATABASE_URL=your-postgres-connection-string`. To turn on the bot check on sign-up, add `TURNSTILE_SITE_KEY` and `TURNSTILE_SECRET_KEY` from a free Cloudflare Turnstile widget; without them, sign-up works with no bot check.
+The app saves everything to a file called `revision_tool.db`. To use Postgres instead, as the live demo does with Neon, add a line `DATABASE_URL=your-postgres-connection-string`. To turn on the bot check on sign-up, add `TURNSTILE_SITE_KEY` and `TURNSTILE_SECRET_KEY` from a free Cloudflare Turnstile widget; without them, sign-up works with no bot check. To turn on Continue with Google, add `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` from a Google Cloud "Web application" client whose redirect URIs include `http://localhost:5000/auth/google/callback` and `http://127.0.0.1:5000/auth/google/callback`; without them, the Google button doesn't show.
 
 You can make a random `SECRET_KEY` with `py -c "import secrets; print(secrets.token_hex(32))"`. Never commit `.env`; it is already listed in `.gitignore`.
 
@@ -145,7 +146,8 @@ On Mac or Linux, use `python3` instead of `py`.
 
 ```
 app.py                  the server: notes, quizzes, links, progress
-accounts.py             create account, sign in and out, recovery codes, limits, bot check
+accounts.py             create account, sign in and out, recovery codes, limits, bot check, Google sign-in pages
+google_auth.py          Continue with Google: the trip to Google and the checks on its answer
 usernames.py            username rules, the word filter and name ideas
 moderation.py           the AI safety check on usernames, with its written policy
 tools/try_name_check.py try the AI username check with your own key
@@ -154,6 +156,8 @@ templates/
   base.html             shared layout, colours (light and dark) and styles
   _ellie.html           Ellie the mascot, drawn in SVG
   _icons.html           small line icons (from Lucide)
+  _google_button.html   the Continue with Google button, following Google's branding rules
+  google_finish.html    first time with Google: year group, username and "I'm 13 or over"
   index.html            home: year group, learning style, add notes
   result.html           revision notes
   quiz.html             the quiz
@@ -179,6 +183,7 @@ templates/
   _username_script.html the live username check and Suggest one
 static/doodles-light.svg  the faint revision doodles down the sides (light theme)
 static/doodles-dark.svg   the same doodles for the dark theme
+static/google-g.svg     Google's "G", from Google's official sign-in button files
 docs/how-it-works.md    plain-English notes on how each part was built
 docs/screenshots/       pictures for this README
 docs/ellie-expressions.svg   Ellie, the animated mascot
@@ -188,7 +193,6 @@ requirements.txt        Python packages
 ## What's next
 
 - Save edits made to the revision notes
-- Optional Google sign-in for 13 and over
 - Accessibility options in Settings (colour-blind colours, bigger text, a dyslexia-friendly font)
 - Points, daily streaks and a weekly leaderboard
 - Ellie's revision help: how long to revise each topic, memory tricks and a revise-again schedule
@@ -200,6 +204,7 @@ I designed the product, made the decisions and tested every feature, step by ste
 ## Credits
 
 - Icons and the doodles down the sides are drawn from [Lucide](https://lucide.dev) (ISC licence).
+- The Google "G" on the sign-in button is Google's own file, used as Google's [branding guidelines](https://developers.google.com/identity/branding-guidelines) require.
 - Ellie was drawn for Recall Rush.
 
 ## Author

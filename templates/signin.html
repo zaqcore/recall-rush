@@ -1,7 +1,10 @@
 {% extends "base.html" %}
 {% import "_ellie.html" as e %}
+{% import "_google_button.html" as g %}
 
 {% block title %}Sign in - Recall Rush{% endblock %}
+
+{% block head %}{% if google_on %}{{ g.font() }}{% endif %}{% endblock %}
 
 {% block body_class %}quiet{% endblock %}
 
@@ -16,6 +19,11 @@
     </div>
 
     {% if error %}<p class="error-box" role="alert">{{ error }}</p>{% endif %}
+
+    {% if google_on %}
+    <div class="google-way">{{ g.link("signin") }}</div>
+    <p class="or-line"><span>or sign in with your username</span></p>
+    {% endif %}
 
     <form action="/signin" method="POST">
         <div class="field">

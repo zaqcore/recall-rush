@@ -1,0 +1,61 @@
+{% extends "base.html" %}
+{% import "_ellie.html" as e %}
+
+{% block title %}Finish making your account - Recall Rush{% endblock %}
+
+{% block body_class %}quiet{% endblock %}
+
+{% block content %}
+<section class="card auth">
+    <div class="auth-head">
+        {{ e.ellie("idea", 96) }}
+        <div>
+            <h1>Nearly there!</h1>
+            <p>Google said yes. Now choose your year group and a username.</p>
+        </div>
+    </div>
+
+    {% if error %}<p class="error-box" role="alert">{{ error }}</p>{% endif %}
+
+    <form action="/signup/google" method="POST" id="google-form" novalidate>
+        <fieldset class="choice-group">
+            <legend>Your year group</legend>
+            <div class="chips">
+                {% for key, label in levels.items() %}
+                <label class="chip"><input type="radio" name="year_group" value="{{ key }}" required {% if key == form.year_group %}checked{% endif %}><span>{{ label }}</span></label>
+                {% endfor %}
+            </div>
+        </fieldset>
+
+        <div class="field">
+            <label class="field-label" for="username">Username</label>
+            <div class="field-row">
+                <input class="text-input" type="text" id="username" name="username" value="{{ form.username }}" required
+                       minlength="3" maxlength="16" autocomplete="username" autocapitalize="off" spellcheck="false"
+                       pattern="[A-Za-z][A-Za-z0-9_]{2,15}" aria-describedby="username-hint username-check">
+                <button type="button" class="btn btn-secondary btn-small" id="suggest" hidden>Suggest one</button>
+            </div>
+            <p class="name-check" id="username-check" aria-live="polite"></p>
+            <div class="ideas" id="ideas"></div>
+            <p class="hint" id="username-hint">3 to 16 letters, numbers or _. Not your real name: others may see it on the leaderboard. Every name is checked, and you can't change it later.</p>
+        </div>
+
+        <label class="check-line"><input type="checkbox" name="age" value="13plus" required {% if form.age %}checked{% endif %}> I'm 13 or over</label>
+
+        <p class="hint">We keep Google's ID number for your account, so Continue with Google can sign you in next time. We don't keep your email, name or photo.</p>
+
+        <div class="actions">
+            <button type="submit" class="btn">Create account</button>
+        </div>
+    </form>
+
+    <div class="auth-foot">
+        <p>Under 13? <a href="/signup">Make an account with a username and password</a>, and ask a parent or carer first.</p>
+        <p><a href="/privacy">What we keep</a></p>
+    </div>
+</section>
+{% endblock %}
+
+{% block scripts %}
+{% include "_username_script.html" %}
+{% endblock %}
