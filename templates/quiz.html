@@ -3,6 +3,8 @@
 
 {% block title %}Quiz: {{ topic }} - Recall Rush{% endblock %}
 
+{% block body_class %}quiet{% endblock %}
+
 {% block content %}
 {# Ellie starts each hint a different way, so she doesn't repeat herself #}
 {% set openers = ["Hmm...", "Psst...", "Here's a clue:", "Ooh, tricky one!", "Little hint:"] %}
@@ -45,7 +47,7 @@
             {{ e.ellie(thinking[qnum % thinking | length], 112) }}
             <p class="bubble" style="margin: 0;">
                 <strong>{% if q.hint %}{{ openers[qnum % openers | length] }} {{ q.hint | code }}{% else %}{{ tips[qnum % 4] }}{% endif %}</strong>
-                <span>You can change your answer until you hand in.</span>
+                <span>You can go back and change answers until you hand in.</span>
             </p>
         </div>
     </div>
@@ -54,7 +56,7 @@
     <p id="quiz-message" class="field-error" role="alert"></p>
     <div class="quiz-nav">
         <button type="button" class="btn btn-secondary" id="prev-question" hidden>Back</button>
-        <a class="btn btn-secondary" href="/" id="leave-quiz">Leave quiz</a>
+        <a class="leave-link" href="/" id="leave-quiz">Leave quiz</a>
         <div class="right">
             <button type="button" class="btn" id="next-question" hidden>Next question</button>
             <button type="submit" class="btn" id="submit-answers" data-label="Hand in quiz">Hand in quiz</button>

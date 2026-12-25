@@ -9,7 +9,7 @@
 <div class="page-head">
     <div>
         <h1>Your progress</h1>
-        <p class="page-sub">Every topic you've been quizzed on, weakest first.</p>
+        {% if progress %}<p class="page-sub">Every topic you've been quizzed on, weakest first.</p>{% endif %}
     </div>
 </div>
 
@@ -35,17 +35,20 @@
     </div>
     {% endfor %}
     {% else %}
-    <div class="empty-state">
+    <div class="empty-state empty-big">
         {{ e.ellie("grow", 150, "Ellie watching an empty chart fill up") }}
         <p>Your chart is empty for now. Add some notes, take a quiz, and Ellie will fill it with your score for each topic.</p>
+        <a class="btn" href="/">Add notes</a>
     </div>
     {% endif %}
 </section>
 
+{% if progress %}
 <div class="actions">
     <a class="btn" href="/">Add notes</a>
     <a class="btn btn-secondary" href="/history">Quiz history</a>
-    {% if progress %}{{ er.button(erase) }}{% endif %}
 </div>
+{% endif %}
+{% if progress %}<div class="erase-row">{{ er.button(erase) }}</div>{% endif %}
 {% if progress %}{{ er.popup(erase) }}{% endif %}
 {% endblock %}

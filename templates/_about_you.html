@@ -12,6 +12,9 @@
                 <label class="chip"><input type="radio" name="level" value="{{ key }}" {% if key == current_level %}checked{% endif %}><span>{{ label }}</span></label>
                 {% endfor %}
             </div>
+            {% if not level_label %}
+            <p class="hint level-hint" id="level-notice">Choose your year group so the links match your level.</p>
+            {% endif %}
         </fieldset>
         <fieldset class="choice-group">
             <legend>How you like to learn</legend>
@@ -24,9 +27,6 @@
         <button type="submit" class="btn btn-secondary btn-small no-js-only" style="margin-top: 16px;">Save</button>
     </form>
     <p class="saved-note" id="saved-note" aria-live="polite">{% if request.args.get("saved") and level_label %}Saved: {{ level_label }}, {{ styles[current_style] | lower }}.{% endif %}</p>
-    {% if not level_label %}
-    <p class="notice" id="level-notice" style="margin: 20px 0 0;">Choose your year group so the links match your level.</p>
-    {% endif %}
 </section>
 <script>
     // Year group and learning style: save straight away when a chip is tapped

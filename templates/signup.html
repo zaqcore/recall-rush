@@ -7,6 +7,8 @@
 {% if turnstile_site_key %}<script src="https://challenges.cloudflare.com/turnstile/v0/api.js" async defer></script>{% endif %}
 {% endblock %}
 
+{% block body_class %}quiet{% endblock %}
+
 {% block content %}
 <section class="card auth">
     <div class="auth-head">
@@ -39,7 +41,7 @@
             </div>
             <p class="name-check" id="username-check" aria-live="polite"></p>
             <div class="ideas" id="ideas"></div>
-            <p class="hint" id="username-hint">3 to 16 letters, numbers or _. Please don't use your real name: others may see it on the leaderboard. Every name is checked to keep Recall Rush friendly, and you can't change it later.</p>
+            <p class="hint" id="username-hint">3 to 16 letters, numbers or _. Not your real name: others may see it on the leaderboard. Every name is checked, and you can't change it later.</p>
         </div>
 
         <div class="field">

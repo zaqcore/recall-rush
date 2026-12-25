@@ -25,13 +25,13 @@
         </div>
         {{ e.ellie("happy", 96) }}
     </div>
-    <p class="hint">Click inside the notes to edit them or add your own. (Edits aren't saved yet.)</p>
+    <p class="hint">Tap or click inside the notes to edit them or add your own. Your changes last until you leave this page.</p>
 
     <div class="card notes-box" contenteditable="true">{{ revision_html | safe }}</div>
 
     <div class="actions">
         {{ qs.quiz_setup(setup, "Test me on this") }}
-        <a class="btn btn-secondary" href="/">Add more notes</a>
+        <a class="btn btn-secondary" href="/">Add notes</a>
     </div>
 {% endif %}
 {% endblock %}

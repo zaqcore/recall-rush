@@ -4,6 +4,8 @@
 
 {% block title %}Your score: {{ score }}/{{ total }} - Recall Rush{% endblock %}
 
+{% block body_class %}quiet{% endblock %}
+
 {% block content %}
 {{ topics.score_card(score, total, (difficulty_label ~ " quiz") if difficulty_label else "", level_up) }}
 
@@ -13,11 +15,6 @@
 
 {{ topics.revise_box(breakdown, note_id) }}
 
-<h2>Your answers</h2>
-{% for r in results %}
-{{ topics.answer_card(r, loop.index) }}
-{% endfor %}
-
 {{ topics.topic_section(breakdown, note_id, level_label) }}
 
 <div class="actions">
@@ -25,7 +22,11 @@
     {{ qs.quiz_setup(setup, "Retake quiz") }}
     <a class="btn btn-secondary" href="/notes/{{ note_id }}">Review notes</a>
     {% endif %}
-    <a class="btn btn-secondary" href="/progress">Your progress</a>
     <a class="btn btn-secondary" href="/">Back to home</a>
 </div>
+
+<h2 class="answers-title">Your answers</h2>
+{% for r in results %}
+{{ topics.answer_card(r, loop.index) }}
+{% endfor %}
 {% endblock %}

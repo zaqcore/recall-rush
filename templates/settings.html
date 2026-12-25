@@ -1,7 +1,10 @@
 {% extends "base.html" %}
+{% import "_icons.html" as icons %}
 {% import "_ellie.html" as e %}
 
 {% block title %}Settings - Recall Rush{% endblock %}
+
+{% block body_class %}quiet{% endblock %}
 
 {% block content %}
 <div class="auth settings">
@@ -16,6 +19,16 @@
     {% if done and request.args.get("done") == "saved" %}<p class="notice" role="status">{{ done }}</p>{% endif %}
 
     {% include "_about_you.html" %}
+
+    <section class="card appearance" id="appearance">
+        <h2>Appearance</h2>
+        <p class="muted">Your choice is remembered on this device.</p>
+        <div class="appearance-choices" role="group" aria-label="Colour theme">
+            <button type="button" data-theme-choice="auto" aria-pressed="false">{{ icons.icon("monitor", 18) }}Same as my device</button>
+            <button type="button" data-theme-choice="light" aria-pressed="false">{{ icons.icon("sun", 18) }}Light</button>
+            <button type="button" data-theme-choice="dark" aria-pressed="false">{{ icons.icon("moon", 18) }}Dark</button>
+        </div>
+    </section>
 
     <section class="card" id="password">
         <h2>Change password</h2>

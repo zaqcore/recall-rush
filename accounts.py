@@ -544,7 +544,10 @@ def settings_page(errors=None, status=200):
     db = get_db()
     me = my_account(db)
     db.close()
-    made = datetime.fromisoformat(me["created_at"]).strftime("%-d %B %Y") if me else ""
+    made = ""
+    if me:
+        joined = datetime.fromisoformat(me["created_at"])
+        made = f"{joined.day} {joined:%b %Y}"   # "%-d" would crash on Windows
     return render_template("settings.html", errors=errors or {}, made=made, back="settings",
                            done=SETTINGS_DONE.get(request.args.get("done", ""))), status
 

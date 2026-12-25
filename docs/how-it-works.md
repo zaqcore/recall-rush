@@ -167,3 +167,43 @@ A test file (56 checks) changes passwords, confirms that the other device is sig
 
 > "Signed cookies can't be taken back from another device, so each account has a generation number. Changing your password bumps it, and every browser checks it every couple of minutes, so other devices get signed out. Delete account removes every row tied to the user's private id. I tested that one account's delete leaves everyone else's data untouched."
 
+## Design tidy-up and a design critic (December 2026)
+
+### The problem
+
+The first screen led with "Try without an account", so a visitor's first choice was the one that doesn't keep their work. The pages were mostly empty grey, the GitHub and YouTube buttons floated over text on phones, and the score page hid what to revise below every answer.
+
+### The fix
+
+- **A design critic.** A separate AI agent, which hadn't seen the pages being made, marked screenshots of every page (laptop and phone, light and dark) against a written brief: one main action per screen, orange only for rewards, nothing covering text, everything usable on a phone. Round 1 gave the welcome screen 5/10. After the fixes, round 2 gave it 7.5/10, and its new findings were fixed too.
+- **Welcome:** **Create account** and **Sign in** come first. "Just want a look first? Try without an account" sits under them as a quiet link. Below that are **How it works** (three steps) and **Why make an account?**
+- **Doodles down the sides.** Faint line drawings of revision things (pencils, notebooks, books, rulers, calculators, lightbulbs) fill the empty space on wide screens. They never sit behind the page's column. They are fainter on quiz and form pages so nothing distracts you, and they fade out near the header, the footer and the screen edge. Phones have no side space, so they show none.
+- **Home:** a short greeting, then **Last quiz** (with See result and Review notes) once you've taken one, then Add your notes, then About you. On phones the upload area is a short **Choose a file** button, and Make revision notes is full width.
+- **Score page:** what to revise and how you did by topic come first, then the buttons, then your answers. Wrong answers stay open; right ones fold up behind a **Why** button.
+- **Smaller things:** a footer on every page; dates like "24 Dec 2026, 9:20pm"; History rows with an arrow and a green or yellow score; the Erase buttons are now quiet red text with a bin; Leave quiz is a quiet link; Settings has **Appearance** (Same as my device, Light or Dark).
+
+### How the code does it
+
+- **The doodles** are one SVG tile made by a small script that places 20 icons on a grid, nudges and turns each a little at random, and draws them with thin blue lines. The page shows the tile twice, using CSS `::before` for the left side and `::after` for the right, with the right side moved half a tile down so the two sides don't match. A CSS **mask** (a see-through gradient) hides each layer everywhere except its side.
+- **The footer stays at the bottom** of short pages because the page is a column (`display: flex`) and the main part grows to fill the space.
+- **Same as my device** deletes the saved choice from the browser, so the page goes back to following the phone or computer's own light or dark setting.
+- **A Windows bug fixed on the way:** Settings showed the join date with the format code `%-d`, which only works on Mac and Linux. On Windows it crashes. It now builds the date by hand, which works everywhere.
+
+### How it was tested
+
+Two new test files: 49 checks on the pages themselves (order of things on each page, the date format, folded answers, the Last quiz strip, the empty pages) and 28 browser checks (doodles on both sides at 1440px and none on a phone, the footer at the bottom of short pages, the quiz progress bar visible against the background, Appearance choices remembered and forgotten, phone buttons full width). Every older test still passes on SQLite and Postgres.
+
+### Words worth knowing
+
+| Word | What it means here |
+| --- | --- |
+| Design critic | A reviewer who judges a design against agreed rules. Here, a separate AI agent with a written brief |
+| Visual hierarchy | Making the most important thing on a screen the easiest to see first |
+| CSS mask | A see-through pattern laid over an element, so only parts of it show |
+| Pseudo-element | `::before` and `::after`: extra layers CSS can draw on an element without changing the HTML |
+| Empty state | What a page shows before there's anything in it, like History before your first quiz |
+
+### If someone asks you about it
+
+> "I had a separate AI agent critique screenshots of every page against a written brief, so the work wasn't marking itself. It scored the welcome screen 5 out of 10, I fixed what it found, and a second pass scored it 7.5. The side doodles are one SVG tile shown on two CSS layers with masks, so they never sit behind the content and don't appear on phones."
+

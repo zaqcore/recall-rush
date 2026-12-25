@@ -1,3 +1,4 @@
+{% import "_icons.html" as icons %}
 {# Shared pieces for the progress, score and history detail pages.
    Their styles live in base.html. #}
 {% import "_ellie.html" as e %}
@@ -84,7 +85,6 @@
 {# Bottom of the page: every topic, with tips and links #}
 {% macro topic_section(breakdown, note_id, level_label) %}
 {% if breakdown %}
-<hr class="section-break">
 <section class="card topic-section">
     <h2>How you did by topic</h2>
     {% for t in breakdown %}
@@ -113,17 +113,7 @@
 
 
 {# One answered question, used by the score and history detail pages #}
-{% macro answer_card(r, number) %}
-<article class="card">
-    <div class="result-head">
-        <h3>Q{{ number }}: {{ r.question | code }}</h3>
-        {% if r.is_correct %}
-        <span class="tag tag-correct">Correct</span>
-        {% else %}
-        <span class="tag tag-wrong">Wrong</span>
-        {% endif %}
-    </div>
-
+{% macro answer_body(r) %}
     {% if r.options %}
         {% for option in r.options %}
         {% set letter = option[0] %}
@@ -143,5 +133,25 @@
         {{ r.explanation | code }}
     </div>
     {% endif %}
+{% endmacro %}
+
+{# Wrong answers stay open, so you see what to learn. Right ones fold up: tap to see why. #}
+{% macro answer_card(r, number) %}
+{% if r.is_correct %}
+<details class="card answer-fold">
+    <summary class="result-head">
+        <h3>Q{{ number }}: {{ r.question | code }}</h3>
+        <span class="fold-right"><span class="why-toggle">Why {{ icons.icon("chevron-down", 16) }}</span><span class="tag tag-correct">Correct</span></span>
+    </summary>
+    {{ answer_body(r) }}
+</details>
+{% else %}
+<article class="card">
+    <div class="result-head">
+        <h3>Q{{ number }}: {{ r.question | code }}</h3>
+        <span class="tag tag-wrong">Wrong</span>
+    </div>
+    {{ answer_body(r) }}
 </article>
+{% endif %}
 {% endmacro %}

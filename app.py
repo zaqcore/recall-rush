@@ -1100,8 +1100,14 @@ def extract_text(file):
 @app.route("/")
 def index():
     if accounts.needs_welcome():
-        return render_template("welcome.html")
-    return render_template("index.html")
+        return render_template("welcome.html", welcome=True)
+    db = get_db()
+    last = db.execute(
+        "SELECT id, topic, score, total, note_id, taken_at FROM quiz_attempts WHERE user_id = ? ORDER BY taken_at DESC LIMIT 1",
+        (current_user(),),
+    ).fetchone()
+    db.close()
+    return render_template("index.html", last=last)
 
 
 # The browser-tab icon: a simpler Ellie with chunky features, so she still reads at 16 px
@@ -1118,6 +1124,16 @@ FAVICON_SVG = (
     '<circle cx="102" cy="97" r="4" fill="#FFFFFF"/><circle cx="146" cy="97" r="4" fill="#FFFFFF"/>'
     '</svg>'
 )
+
+
+@app.template_filter("when")
+def when(stamp):
+    """2026-12-24T20:22:11 -> 24 Dec 2026, 8:22pm (the same style on every page)."""
+    try:
+        moment = datetime.fromisoformat(str(stamp))
+    except ValueError:
+        return str(stamp)[:16].replace("T", " at ")
+    return f"{moment.day} {moment:%b %Y}, {moment.hour % 12 or 12}:{moment:%M}{'am' if moment.hour < 12 else 'pm'}"
 
 
 @app.route("/favicon.svg")

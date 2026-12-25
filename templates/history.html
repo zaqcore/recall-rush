@@ -1,6 +1,7 @@
 {% extends "base.html" %}
 {% import "_ellie.html" as e %}
 {% import "_erase.html" as er %}
+{% import "_icons.html" as icons %}
 
 {% block title %}Quiz history - Recall Rush{% endblock %}
 
@@ -8,7 +9,7 @@
 <div class="page-head">
     <div>
         <h1>Quiz history</h1>
-        <p class="page-sub">Open any quiz to see your answers, tips and revision links.</p>
+        {% if attempts %}<p class="page-sub">Open any quiz to see your answers, tips and revision links.</p>{% endif %}
     </div>
 </div>
 
@@ -20,22 +21,27 @@
         <div class="card attempt">
             <div class="attempt-info">
                 <h3>{{ a["topic"] }}</h3>
-                <p>{{ a["taken_at"][:16].replace("T", " at ") }}{% if a["difficulty"] %} · {{ difficulties[a["difficulty"]] }}{% endif %}</p>
+                <p>{{ a["taken_at"] | when }}{% if a["difficulty"] %} · {{ difficulties[a["difficulty"]] }}{% endif %}</p>
             </div>
-            <div class="attempt-score">{{ a["score"] }}/{{ a["total"] }}</div>
+            {% set pct = (a["score"] / a["total"] * 100) if a["total"] else 0 %}
+            <div class="attempt-score {{ 'good' if pct >= 80 else ('low' if pct < 60 else '') }}">{{ a["score"] }}/{{ a["total"] }}</div>
+            <span class="attempt-go">{{ icons.icon("chevron-right", 22) }}</span>
         </div>
     </a>
     {% endfor %}
 {% else %}
-    <section class="card empty-state">
+    <section class="card empty-state empty-big">
         {{ e.ellie("search", 150, "Ellie searching with a magnifying glass") }}
         <p>Ellie looked everywhere, but there are no quizzes yet. Add some notes and she'll make you one!</p>
+        <a class="btn" href="/">Add notes</a>
     </section>
 {% endif %}
 
+{% if attempts %}
 <div class="actions">
     <a class="btn" href="/">Add notes</a>
-    {% if attempts %}{{ er.button(erase) }}{% endif %}
 </div>
+{% endif %}
+{% if attempts %}<div class="erase-row">{{ er.button(erase) }}</div>{% endif %}
 {% if attempts %}{{ er.popup(erase) }}{% endif %}
 {% endblock %}

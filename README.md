@@ -153,6 +153,7 @@ database.py             saving and loading: SQLite on your computer, Postgres on
 templates/
   base.html             shared layout, colours (light and dark) and styles
   _ellie.html           Ellie the mascot, drawn in SVG
+  _icons.html           small line icons (from Lucide)
   index.html            home: year group, learning style, add notes
   result.html           revision notes
   quiz.html             the quiz
@@ -176,6 +177,8 @@ templates/
   _about_you.html       year group and learning style, shared by Home and Settings
   choose_username.html  pick a new name if yours breaks the rules
   _username_script.html the live username check and Suggest one
+static/doodles-light.svg  the faint revision doodles down the sides (light theme)
+static/doodles-dark.svg   the same doodles for the dark theme
 docs/how-it-works.md    plain-English notes on how each part was built
 docs/screenshots/       pictures for this README
 docs/ellie-expressions.svg   Ellie, the animated mascot
@@ -193,6 +196,11 @@ requirements.txt        Python packages
 ## How I built this
 
 I designed the product, made the decisions and tested every feature, step by step. The code was written with an AI assistant (Claude) acting as my developer. I'm now learning to read and explain the code myself.
+
+## Credits
+
+- Icons and the doodles down the sides are drawn from [Lucide](https://lucide.dev) (ISC licence).
+- Ellie was drawn for Recall Rush.
 
 ## Author
 

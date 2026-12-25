@@ -48,6 +48,7 @@
             --wrong-edge: #8A1F1F;   --on-wrong: #FFFFFF;     /* the Erase buttons */
             --focus: #2F6FEB;
             --overlay: rgba(23, 32, 54, 0.55);
+            --doodles: url("/static/doodles-light.svg");  --doodle-strength: 0.15;  --tint: #E6EEFE;  --track: #CCDAF7;  --halo: #DCE7FD;  --reward-ring: transparent;
             color-scheme: light;
         }
         @media (prefers-color-scheme: dark) {
@@ -59,6 +60,7 @@
                 --revise-soft: #3D3312; --revise-ink: #FFD66B; --revise-bar: #FFC233;
                 --right: #5BD08A; --right-soft: #173A28; --wrong: #FF8A8A; --wrong-soft: #43201F; --wrong-edge: #C95F5F; --on-wrong: #172036;
                 --focus: #A3BFF8; --overlay: rgba(4, 8, 18, 0.7);
+                --doodles: url("/static/doodles-dark.svg"); --doodle-strength: 0.16; --tint: #14203A; --track: #26365A; --halo: #20304F; --reward-glow: #3A2A1A; --reward-ring: #FF9F1C;
                 color-scheme: dark;
             }
         }
@@ -70,11 +72,29 @@
             --revise-soft: #3D3312; --revise-ink: #FFD66B; --revise-bar: #FFC233;
             --right: #5BD08A; --right-soft: #173A28; --wrong: #FF8A8A; --wrong-soft: #43201F; --wrong-edge: #C95F5F; --on-wrong: #172036;
             --focus: #A3BFF8; --overlay: rgba(4, 8, 18, 0.7);
+            --doodles: url("/static/doodles-dark.svg"); --doodle-strength: 0.16; --tint: #14203A; --track: #26365A; --halo: #20304F; --reward-glow: #3A2A1A; --reward-ring: #FF9F1C;
             color-scheme: dark;
         }
 
         * { box-sizing: border-box; }
         body { margin: 0; background: var(--bg); color: var(--ink); font: 16px/1.6 Inter, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+        /* Revision doodles (books, pencils, notebooks...) down both sides of the page. They fade
+           out before the page's column, so they never sit behind text. They scroll with the page. */
+        body { position: relative; min-height: 100vh; display: flex; flex-direction: column; background: linear-gradient(180deg, var(--tint) 0, var(--bg) 560px) no-repeat, var(--bg); }
+        /* Left side on ::before, right side on ::after (half a tile lower, so the two sides don't match).
+           Each fades out near the screen edge, under the header and above the footer, so no doodle is cut in half. */
+        body::before, body::after {
+            content: ""; position: absolute; inset: 0; z-index: -1; pointer-events: none;
+            background: var(--doodles) repeat; opacity: var(--doodle-strength);
+            --fade-y: linear-gradient(180deg, transparent 64px, #000 128px, #000 calc(100% - 180px), transparent calc(100% - 112px));
+            -webkit-mask-image: var(--fade-x), var(--fade-y); -webkit-mask-composite: source-in;
+            mask-image: var(--fade-x), var(--fade-y); mask-composite: intersect;
+        }
+        body::before { background-position: calc(50% - 560px) 0; --fade-x: linear-gradient(90deg, transparent 0, #000 28px, #000 calc(50% - 610px), transparent calc(50% - 540px)); }
+        body::after { background-position: calc(50% + 560px) 350px; --fade-x: linear-gradient(90deg, transparent calc(50% + 540px), #000 calc(50% + 610px), #000 calc(100% - 28px), transparent 100%); }
+        body.quiet::before, body.quiet::after { opacity: calc(var(--doodle-strength) * 0.45); }   /* quizzes and forms: fewer distractions */
+        /* No side room on narrow screens: no doodles, so none peek in at the edges */
+        @media print, (max-width: 1319px) { body::before, body::after { display: none; } }
         h1, h2, h3 { font-family: Fredoka, Inter, system-ui, sans-serif; font-weight: 600; line-height: 1.15; margin: 0 0 0.5em; text-wrap: balance; }
         h1 { font-size: clamp(2rem, 4.5vw, 2.6rem); }
         h2 { font-size: 1.45rem; }
@@ -137,7 +157,7 @@
             .sign-in-link { min-height: 38px; padding: 0 12px; font-size: 0.92rem; }
         }
 
-        main { max-width: 1000px; margin: 0 auto; padding: 40px max(20px, env(safe-area-inset-right, 0px)) 88px max(20px, env(safe-area-inset-left, 0px)); }
+        main { flex: 1 0 auto; width: 100%; box-sizing: border-box; max-width: 1000px; margin: 0 auto; padding: 40px max(20px, env(safe-area-inset-right, 0px)) 88px max(20px, env(safe-area-inset-left, 0px)); }
         .page-head { display: flex; align-items: center; justify-content: space-between; gap: 12px 24px; margin-bottom: 22px; }
         .page-head h1 { margin: 0; }
         .page-head > div { min-width: 0; }
@@ -175,7 +195,7 @@
 
         /* Chips: tap to choose (year group, learning style, quiz setup) */
         fieldset.choice-group { border: 0; padding: 0; margin: 18px 0 0; min-width: 0; }
-        .choice-group legend { padding: 0; margin-bottom: 10px; font-size: 0.85rem; font-weight: 600; color: var(--muted); }
+        .choice-group legend { padding: 0; margin-bottom: 10px; font-size: 1rem; font-weight: 700; color: var(--ink); }
         .chips { display: flex; flex-wrap: wrap; gap: 10px; }
         .chip { position: relative; display: inline-flex; cursor: pointer; }
         .chip input { position: absolute; opacity: 0; width: 1px; height: 1px; margin: 0; }
@@ -189,7 +209,7 @@
         .hero-text { flex: 1; min-width: 0; }
         .hero h1 { font-size: clamp(2.3rem, 5.6vw, 3.3rem); line-height: 1.06; margin: 14px 0 12px; }
         .hero-sub { font-size: 1.12rem; color: var(--muted); max-width: 34em; margin: 0; }
-        .hero-art { flex: 0 0 240px; width: 240px; height: 240px; border-radius: 50%; background: var(--soft); display: grid; place-items: center; }
+        .hero-art { flex: 0 0 240px; width: 240px; height: 240px; border-radius: 50%; background: var(--halo); display: grid; place-items: center; }
         @media (max-width: 720px) {
             .hero { flex-direction: column-reverse; align-items: flex-start; gap: 8px; }
             .hero-art { flex-basis: auto; width: 180px; height: 180px; align-self: center; }
@@ -241,11 +261,82 @@
         .check-line input { width: 22px; height: 22px; margin: 2px 0 0; flex-shrink: 0; accent-color: var(--primary); }
         .welcome-actions { display: flex; flex-wrap: wrap; gap: 12px 14px; align-items: center; margin-top: 26px; }
         .welcome-actions form { margin: 0; }
-        .perks { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; margin: 0; padding: 0; list-style: none; }
-        .perks li { background: var(--soft); border-radius: 18px; padding: 16px 18px; min-width: 0; }
-        .perks strong { display: block; font: 600 1.1rem/1.25 Fredoka, Inter, sans-serif; margin-bottom: 4px; }
-        .perks span { color: var(--muted); font-size: 0.94rem; }
-        @media (max-width: 720px) { .perks { grid-template-columns: minmax(0, 1fr); } }
+        .try-first { margin: 16px 0 0; }
+        .try-first p { margin: 0; color: var(--muted); font-size: 0.95rem; }
+        .quiet-link { border: 0; background: none; padding: 0; font: inherit; font-weight: 600; color: var(--muted); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+        .quiet-link:hover { color: var(--link); }
+        .how, .why { margin-top: 44px; }
+        .how h2, .why h2 { margin-bottom: 16px; }
+        .steps, .perks { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; margin: 0; padding: 0; list-style: none; }
+        .steps li, .perks li { background: var(--surface); border: 1.5px solid var(--line); border-radius: 20px; padding: 20px; min-width: 0; }
+        .steps { counter-reset: step; }
+        .steps li { position: relative; counter-increment: step; }
+        .steps li::after { content: counter(step); position: absolute; top: 18px; right: 20px; font: 600 1.6rem/1 Fredoka, Inter, sans-serif; color: var(--line); }
+        .step-icon, .perk-icon { display: inline-grid; place-items: center; width: 48px; height: 48px; border-radius: 14px; background: var(--primary-soft); color: var(--link); margin-bottom: 12px; }
+        .steps strong, .perks strong { display: block; font: 600 1.15rem/1.25 Fredoka, Inter, sans-serif; margin-bottom: 4px; }
+        .steps span:not(.step-icon), .perks span:not(.perk-icon) { display: block; color: var(--muted); font-size: 0.95rem; }
+        @media (max-width: 720px) { .steps, .perks { grid-template-columns: minmax(0, 1fr); } .how, .why { margin-top: 32px; } }
+        .icon { display: block; flex-shrink: 0; }
+        .greeting { display: flex; align-items: center; gap: 20px; margin: 0 0 22px; }
+        .greeting-text { flex: 1; min-width: 0; }
+        .greeting h1 { margin: 12px 0 0; font-size: clamp(1.8rem, 4.4vw, 2.4rem); }
+        .greeting-art { flex: 0 0 auto; width: 132px; height: 132px; border-radius: 50%; background: var(--halo); display: grid; place-items: center; }
+        @media (max-width: 520px) { .greeting-art { width: 96px; height: 96px; } .greeting-art .mx { width: 88px; height: 88px; } }
+        .notice-small { font-size: 0.92rem; padding: 10px 16px; }
+        /* Design tidy-up (critic round 1) */
+        .name-check:empty { min-height: 0; margin: 0; }
+        .level-hint { margin: 10px 0 0; }
+        .erase-row { margin-top: 40px; padding-top: 18px; border-top: 1.5px dashed var(--line); }
+        .erase-row .btn-danger { background: transparent; box-shadow: none; color: var(--wrong); min-height: 44px; padding: 8px 12px; font-size: 0.92rem; gap: 8px; }
+        .erase-row .btn-danger:hover { background: var(--wrong-soft); transform: none; }
+        .erase-row .btn-danger:active { box-shadow: none; }
+        .leave-link { font-weight: 700; color: var(--muted); padding: 10px 4px; min-height: 44px; display: inline-flex; align-items: center; }
+        .leave-link::before { content: "\2715"; margin-right: 8px; font-size: 0.9em; }
+        .leave-link:hover { color: var(--link); }
+        .answers-title { margin-top: 40px; }
+        details.answer-fold > summary { list-style: none; cursor: pointer; }
+        details.answer-fold > summary::-webkit-details-marker { display: none; }
+        details.answer-fold > summary { min-height: 44px; align-items: center; }
+        details.answer-fold:not([open]) > summary { margin-bottom: 0; }
+        .fold-right { display: inline-flex; align-items: center; gap: 10px; flex-shrink: 0; }
+        .why-toggle { display: inline-flex; align-items: center; gap: 4px; font-weight: 700; font-size: 0.9rem; color: var(--link); padding: 6px 10px; border-radius: 99px; }
+        details.answer-fold > summary:hover .why-toggle { background: var(--soft); }
+        .why-toggle .icon { transition: transform 0.15s; }
+        details.answer-fold[open] .why-toggle .icon { transform: rotate(180deg); }
+        @media (prefers-reduced-motion: reduce) { .why-toggle .icon { transition: none; } }
+        .notes-box > * { max-width: 70ch; }
+        .appearance-choices { display: none; flex-wrap: wrap; gap: 10px; margin-top: 14px; }
+        html.js .appearance-choices { display: flex; }
+        .appearance-choices button { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 18px; border: 0; border-radius: 99px; cursor: pointer;
+            background: var(--surface); box-shadow: inset 0 0 0 2px var(--line); color: var(--ink); font: 600 0.95rem Inter, sans-serif; }
+        .appearance-choices button[aria-pressed="true"] { background: var(--primary-soft); box-shadow: inset 0 0 0 2px var(--primary); color: var(--link); }
+        /* History: rows look openable, scores are coloured */
+        .attempt-go { color: var(--muted); flex-shrink: 0; display: inline-flex; }
+        .attempt-link:hover .attempt-go { color: var(--link); }
+        .attempt-score { padding: 6px 12px; border-radius: 12px; background: var(--soft); }
+        .attempt-score.good { background: var(--right-soft); color: var(--right); }
+        .attempt-score.low { background: var(--revise-soft); color: var(--revise-ink); }
+        /* Home: pick up where you left off */
+        .last-quiz { display: flex; align-items: center; gap: 12px 16px; flex-wrap: wrap; padding: 16px 20px; margin-bottom: 22px; }
+        .last-quiz .icon { color: var(--link); flex-shrink: 0; }
+        .last-quiz p { margin: 0; flex: 1 1 260px; min-width: 0; }
+        .last-quiz p strong { overflow-wrap: anywhere; }
+        .last-quiz p .muted { white-space: nowrap; }
+        .last-quiz .links { display: flex; gap: 8px; flex-wrap: wrap; }
+        #drop-zone .drop-narrow { display: none; }
+        @media (max-width: 680px) {
+            #text-input { min-height: 120px; }
+            #drop-zone { min-height: 0; padding: 14px 16px; }
+            #drop-zone .drop-wide { display: none; }
+            #drop-zone .drop-narrow { display: block; }
+            #drop-zone #file-name:empty { display: none; }
+            #make-notes { width: 100%; }
+        }
+        @media (max-width: 480px) {
+            .actions { flex-direction: column; align-items: stretch; }
+            .actions > .btn, .actions > form, .actions > form .btn, .actions > .quiz-setup-open { width: 100%; }
+        }
+
         /* Settings */
         .settings .settings-head { margin-bottom: 22px; }
         .settings .card { margin-bottom: 22px; }
@@ -273,7 +364,7 @@
         /* Quiz: one question at a time */
         .quiz-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; }
         .quiz-head h1 { margin: 0; }
-        .progress { height: 14px; border-radius: 99px; background: var(--soft); overflow: hidden; margin: 18px 0 26px; }
+        .progress { height: 14px; border-radius: 99px; background: var(--track); overflow: hidden; margin: 18px 0 26px; }
         .progress span { display: block; height: 100%; border-radius: 99px; background: var(--primary); transition: width 0.3s ease; }
         .question { margin-bottom: 8px; }
         html.js .question { display: none; }
@@ -307,7 +398,7 @@
         .row-head strong { overflow-wrap: anywhere; }
         .row-score { flex-shrink: 0; font-weight: 700; color: var(--link); }
         .weak .row-score { color: var(--revise-ink); }
-        .bar { height: 10px; background: var(--soft); border-radius: 99px; margin: 10px 0; overflow: hidden; }
+        .bar { height: 10px; background: var(--track); border-radius: 99px; margin: 10px 0; overflow: hidden; }
         .bar-fill { height: 100%; background: var(--primary); border-radius: 99px; }
         .weak .bar-fill { background: var(--revise-bar); }
         .tip { margin: 10px 0; padding: 12px 16px; background: var(--soft); border-radius: 12px; font-size: 0.94rem; color: var(--ink); }
@@ -336,12 +427,15 @@
         .empty-state { display: flex; align-items: center; gap: 18px; }
         .empty-state .mx { flex-shrink: 0; }
         .empty-state p { margin: 0; color: var(--muted); }
+        .empty-big { flex-direction: column; text-align: center; padding: 40px 24px; gap: 14px; }
+        .empty-big p { max-width: 46ch; }
+        .empty-big .btn { margin-top: 6px; }
         @media (max-width: 480px) { .stats { grid-template-columns: minmax(0, 1fr); } .empty-state { flex-direction: column; text-align: center; } }
 
         /* Score card with Ellie's reaction */
         .score-card { display: flex; align-items: center; gap: 32px; padding: 28px 32px; overflow: hidden; }
         .score-art { flex: 0 0 210px; width: 210px; height: 210px; border-radius: 50%; background: var(--soft); display: grid; place-items: center; }
-        .score-art.celebrate { background: var(--reward-glow); }
+        .score-art.celebrate { background: var(--reward-glow); box-shadow: inset 0 0 0 2px var(--reward-ring); }
         .score-text { min-width: 0; flex: 1; }
         .score-text .score { font: 600 clamp(3.2rem, 9vw, 4.6rem)/1 Fredoka, Inter, sans-serif; margin: 10px 0 8px; }
         .score-line { font-size: 1.12rem; color: var(--muted); margin: 0 0 6px; }
@@ -415,11 +509,15 @@
         .busy-card p { margin: 0; color: var(--muted); }
 
         /* GitHub and YouTube logos, fixed in the bottom-right corner of the home page */
-        .socials { position: fixed; right: max(16px, env(safe-area-inset-right, 0px)); bottom: max(16px, env(safe-area-inset-bottom, 0px)); display: flex; gap: 10px; z-index: 20; }
-        .socials a { width: 44px; height: 44px; display: inline-flex; align-items: center; justify-content: center; border-radius: 50%; background: var(--surface); border: 1.5px solid var(--line); box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08); font-size: 22px; text-decoration: none; transition: transform 0.15s ease; }
-        .socials a:hover, .socials a:focus-visible { transform: translateY(-2px); }
-        .socials .github { color: var(--ink); }
-        .socials .youtube { color: #ff0000; }
+        /* Footer on every page: a proper end to the page, and the links that used to float */
+        .site-footer { border-top: 1.5px solid var(--line); background: var(--surface); }
+        .site-footer .inner { max-width: 1000px; margin: 0 auto; padding: 22px max(20px, env(safe-area-inset-right, 0px)) max(22px, env(safe-area-inset-bottom, 0px)) max(20px, env(safe-area-inset-left, 0px)); display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 24px; }
+        .footer-brand { margin: 0; color: var(--muted); font-size: 0.92rem; }
+        .footer-brand strong { font: 600 1.05rem Fredoka, Inter, sans-serif; color: var(--ink); margin-right: 6px; }
+        .footer-links { display: flex; align-items: center; gap: 8px 14px; }
+        .footer-links a { color: var(--link); font-weight: 600; font-size: 0.95rem; }
+        .footer-links .social { width: 44px; height: 44px; display: inline-flex; align-items: center; justify-content: center; border-radius: 50%; color: var(--ink); font-size: 1.2rem; text-decoration: none; }
+        .footer-links .social:hover, .footer-links .social:focus-visible { background: var(--soft); color: var(--link); }
 
         @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
 
@@ -501,12 +599,12 @@
     </style>
     {% block head %}{% endblock %}
 </head>
-<body>
+<body class="{% block body_class %}{% endblock %}">
     <header class="site-header">
         <div class="inner">
             <a class="brand" href="/" aria-label="Recall Rush, home">{{ e.ellie("logo", 42) }}<span class="brand-name">Recall <span>Rush</span></span></a>
             <nav class="site-nav" aria-label="Main">
-                <a href="/" {% if request.path == "/" %}aria-current="page"{% endif %}>Home</a>
+                <a href="/" {% if request.path == "/" or request.path.startswith(("/notes", "/quiz", "/revise", "/submit-quiz")) %}aria-current="page"{% endif %}>Home</a>
                 <a href="/progress" {% if request.path == "/progress" %}aria-current="page"{% endif %}>Progress</a>
                 <a href="/history" {% if request.path.startswith("/history") %}aria-current="page"{% endif %}>History</a>
             </nav>
@@ -531,7 +629,7 @@
                 <button type="button" data-theme-choice="light" aria-pressed="false">Light</button>
                 <button type="button" data-theme-choice="dark" aria-pressed="false">Dark</button>
             </div>
-            {% if request.path not in ("/signin", "/signup", "/forgot") %}
+            {% if request.path not in ("/signin", "/signup", "/forgot") and not welcome %}
             <a class="sign-in-link" href="/signin">Sign in</a>
             {% endif %}
             {% endif %}
@@ -542,12 +640,16 @@
         {% block content %}{% endblock %}
     </main>
 
-    {% if request.path == "/" %}
-    <nav class="socials" aria-label="Find me online">
-        <a class="github" href="https://github.com/zaqcore" target="_blank" rel="noopener" aria-label="GitHub" title="GitHub"><i class="fa-brands fa-github" aria-hidden="true"></i></a>
-        <a class="youtube" href="https://www.youtube.com/@zaqcore" target="_blank" rel="noopener" aria-label="YouTube" title="YouTube"><i class="fa-brands fa-youtube" aria-hidden="true"></i></a>
-    </nav>
-    {% endif %}
+    <footer class="site-footer">
+        <div class="inner">
+            <p class="footer-brand"><strong>Recall Rush</strong> <span>Revise from your own notes. Made by ZaqCore.</span></p>
+            <nav class="footer-links" aria-label="More">
+                <a href="/privacy">What we keep</a>
+                <a class="social" href="https://github.com/zaqcore" target="_blank" rel="noopener" aria-label="GitHub" title="GitHub"><i class="fa-brands fa-github" aria-hidden="true"></i></a>
+                <a class="social" href="https://www.youtube.com/@zaqcore" target="_blank" rel="noopener" aria-label="YouTube" title="YouTube"><i class="fa-brands fa-youtube" aria-hidden="true"></i></a>
+            </nav>
+        </div>
+    </footer>
 
     <!-- Ellie is busy: shown by any form with a data-busy message while the AI works.
          data-busy-pose picks what she's doing: read (a book), write (a pencil) or mark (a red pen); anything else, she thinks. -->
@@ -580,13 +682,21 @@
             function current() { return root.getAttribute("data-theme") || (dark.matches ? "dark" : "light"); }
             function show() {
                 document.querySelectorAll("[data-theme-choice]").forEach(function (b) {
-                    b.setAttribute("aria-pressed", String(b.dataset.themeChoice === current()));
+                    // Settings shows what you chose (or "Same as my device"); the quick switches show what you see
+                    var on = b.closest(".appearance-choices") ? (root.getAttribute("data-theme") || "auto") : current();
+                    b.setAttribute("aria-pressed", String(b.dataset.themeChoice === on));
                 });
             }
             document.querySelectorAll("[data-theme-choice]").forEach(function (b) {
                 b.addEventListener("click", function () {
-                    root.setAttribute("data-theme", b.dataset.themeChoice);
-                    try { localStorage.setItem("rr-theme", b.dataset.themeChoice); } catch (err) {}
+                    var choice = b.dataset.themeChoice;
+                    if (choice === "auto") {
+                        root.removeAttribute("data-theme");
+                        try { localStorage.removeItem("rr-theme"); } catch (err) {}
+                    } else {
+                        root.setAttribute("data-theme", choice);
+                        try { localStorage.setItem("rr-theme", choice); } catch (err) {}
+                    }
                     show();
                 });
             });

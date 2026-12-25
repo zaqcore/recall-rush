@@ -9,14 +9,9 @@
 <p class="notice">You've already handed this quiz in, so your answers are locked. Here's your result.</p>
 {% endif %}
 {{ topics.score_card(attempt["score"], attempt["total"],
-     attempt["topic"] ~ " · " ~ attempt["taken_at"][:16].replace("T", " at ") ~ ((" · " ~ difficulty_label) if difficulty_label else "")) }}
+     attempt["topic"] ~ " · " ~ (attempt["taken_at"] | when) ~ ((" · " ~ difficulty_label) if difficulty_label else "")) }}
 
 {{ topics.revise_box(breakdown, note_id) }}
-
-<h2>Your answers</h2>
-{% for r in results %}
-{{ topics.answer_card(r, loop.index) }}
-{% endfor %}
 
 {{ topics.topic_section(breakdown, note_id, level_label) }}
 
@@ -32,4 +27,9 @@
     <a class="btn btn-secondary" href="/history">Back to history</a>
     <a class="btn btn-secondary" href="/">Back to home</a>
 </div>
+
+<h2 class="answers-title">Your answers</h2>
+{% for r in results %}
+{{ topics.answer_card(r, loop.index) }}
+{% endfor %}
 {% endblock %}

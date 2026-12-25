@@ -1,5 +1,6 @@
 {% extends "base.html" %}
 {% import "_ellie.html" as e %}
+{% import "_icons.html" as icons %}
 
 {% block title %}Recall Rush - Revise from your own notes{% endblock %}
 
@@ -9,23 +10,35 @@
 {% endif %}
 <section class="hero">
     <div class="hero-text">
-        <span class="pill pill-reward">Hi! I'm Ellie, let's get started!</span>
+        <span class="pill">Hi! I'm Ellie, let's get started!</span>
         <h1>Revise from your own notes</h1>
         <p class="hero-sub">Turn your notes or slides into simple revision notes, a quiz made just for you, and checked links to the best revision sites.</p>
         <div class="welcome-actions">
             <a class="btn" href="/signup">Create account</a>
             <a class="btn btn-secondary" href="/signin">Sign in</a>
-            <form action="/guest" method="POST"><button type="submit" class="link-button">Try without an account</button></form>
         </div>
+        <form action="/guest" method="POST" class="try-first">
+            <p>Just want a look first? <button type="submit" class="quiet-link">Try without an account</button></p>
+        </form>
     </div>
     <div class="hero-art">{{ e.ellie("happy", 230, "Ellie, the Recall Rush elephant, smiling") }}</div>
 </section>
 
-<ul class="perks" aria-label="Why make an account">
-    <li><strong>No email needed</strong><span>Just a username, your year group and a password.</span></li>
-    <li><strong>Your work, anywhere</strong><span>Sign in on any phone or computer to see your notes and scores.</span></li>
-    <li><strong>Nothing is lost</strong><span>Tried it first? What you made moves into your account.</span></li>
-</ul>
+<section class="how" aria-labelledby="how-title">
+    <h2 id="how-title">How it works</h2>
+    <ol class="steps">
+        <li><span class="step-icon">{{ icons.icon("file-up", 26) }}</span><strong>Add your notes</strong><span>Paste them, or upload a PDF, Word or PowerPoint file.</span></li>
+        <li><span class="step-icon">{{ icons.icon("notebook-pen", 26) }}</span><strong>Get revision notes</strong><span>Ellie rewrites them as short, clear notes, topic by topic.</span></li>
+        <li><span class="step-icon">{{ icons.icon("list-checks", 26) }}</span><strong>Quiz yourself</strong><span>See your weak topics, with checked links to revise them.</span></li>
+    </ol>
+</section>
 
-<p class="muted small" style="margin-top: 22px;"><a href="/privacy">What Recall Rush keeps about you</a></p>
+<section class="why" aria-labelledby="why-title">
+    <h2 id="why-title">Why make an account?</h2>
+    <ul class="perks">
+        <li><span class="perk-icon">{{ icons.icon("mail-x", 26) }}</span><strong>No email needed</strong><span>Just a username, your year group and a password.</span></li>
+        <li><span class="perk-icon">{{ icons.icon("devices", 26) }}</span><strong>Your work, anywhere</strong><span>Sign in on any phone or computer to see your notes and scores.</span></li>
+        <li><span class="perk-icon">{{ icons.icon("shield-check", 26) }}</span><strong>Nothing is lost</strong><span>Tried it first? What you made moves into your account.</span></li>
+    </ul>
+</section>
 {% endblock %}

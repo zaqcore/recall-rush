@@ -2,9 +2,10 @@
    With JavaScript the button opens a pop-up; without it, the same question opens as a page.
    Only the form's POST erases anything. #}
 {% import "_ellie.html" as e %}
+{% import "_icons.html" as icons %}
 
 {% macro button(erase) %}
-<a class="btn btn-danger" href="/erase/{{ erase.what }}" data-erase="erase-{{ erase.what }}">Erase {{ erase.what }}</a>
+<a class="btn btn-danger" href="/erase/{{ erase.what }}" data-erase="erase-{{ erase.what }}">{{ icons.icon("trash", 18) }}Erase {{ erase.what }}</a>
 {% endmacro %}
 
 {% macro question(erase, in_popup=false) %}
