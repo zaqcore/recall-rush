@@ -21,6 +21,7 @@ from pptx import Presentation
 
 load_dotenv()
 import accessibility
+import rewards
 import accounts   # after load_dotenv, so it can read the bot-check keys from .env
 
 ONLINE = os.getenv("RENDER") == "true"   # Render sets this on its servers
@@ -43,6 +44,7 @@ app.config.update(
 )
 app.register_blueprint(accounts.bp)
 app.register_blueprint(accessibility.bp)
+app.register_blueprint(rewards.bp)
 
 API_KEY = os.getenv("GROQ_API_KEY")
 API_URL = "https://api.groq.com/openai/v1/chat/completions"
@@ -1108,8 +1110,9 @@ def index():
         "SELECT id, topic, score, total, note_id, taken_at FROM quiz_attempts WHERE user_id = ? ORDER BY taken_at DESC LIMIT 1",
         (current_user(),),
     ).fetchone()
+    mine = rewards.summary(db, current_user())
     db.close()
-    return render_template("index.html", last=last)
+    return render_template("index.html", last=last, mine=mine)
 
 
 # The browser-tab icon: a simpler Ellie with chunky features, so she still reads at 16 px
@@ -1170,7 +1173,10 @@ def progress_page():
         "weak": sum(1 for t in progress if t["weak"]),
         "percentage": round(sum(t["correct"] for t in progress) / answered * 100) if answered else 0,
     }
-    return render_template("progress.html", progress=progress, summary=summary,
+    db = get_db()
+    mine = rewards.summary(db, current_user())
+    db.close()
+    return render_template("progress.html", progress=progress, summary=summary, mine=mine, ladder=rewards.LADDER,
                            erase=ERASE["progress"], erased=bool(request.args.get("erased")))
 
 
@@ -1409,6 +1415,8 @@ def submit_quiz():
             (attempt_id, r["question"], r["user_answer"], r["correct_answer"],
              int(r["is_correct"]), "\n".join(r["options"]), r["explanation"], r["topic"]),
         )
+    reward = rewards.award(db, current_user(), attempt_id, score, total, difficulty,
+                           answered=any(r["user_answer"] for r in results))
     db.commit()
     db.close()
 
@@ -1437,6 +1445,7 @@ def submit_quiz():
         breakdown=add_topic_details(breakdown, links, tips),
         level_up=(DIFFICULTIES[up[0]], DIFFICULTIES[up[1]]) if up else None,
         setup=quiz_setup_for(note_id),
+        reward=reward,
     )
 
 
@@ -1458,7 +1467,7 @@ ERASE = {
     "progress": {
         "what": "progress",
         "title": "Erase your progress?",
-        "text": "Your topic scores go back to zero. Your quiz history stays, so you can still open old quizzes.",
+        "text": "Your topic scores go back to zero. Your quiz history, points and rank stay.",
         "button": "Yes, erase progress",
         "back": "/progress",
         "done": "All cleared! Your progress starts again from your next quiz.",
@@ -1466,7 +1475,7 @@ ERASE = {
     "history": {
         "what": "history",
         "title": "Erase your quiz history?",
-        "text": "Every quiz you've taken is deleted, and your progress goes with it, because progress comes from your quizzes. Your notes stay.",
+        "text": "Every quiz you've taken is deleted, and your progress goes with it, because progress comes from your quizzes. Your notes, points and rank stay.",
         "button": "Yes, erase history",
         "back": "/history",
         "done": "All cleared! Your quiz history is empty.",
@@ -1548,6 +1557,10 @@ def history_detail(attempt_id):
         setup=quiz_setup_for(note_id),
         locked=bool(request.args.get("locked")),
     )
+
+
+app.config["LEVELS"] = LEVELS   # the leaderboard shows year groups too
+rewards.start_up()   # points for older quizzes, and unused accounts tidied away
 
 
 if __name__ == "__main__":

@@ -71,6 +71,12 @@ TABLES = [
 
     # When accounts were made, from which browser and (scrambled) connection: for daily limits.
     "CREATE TABLE IF NOT EXISTS signups (id {id}, ip_key TEXT NOT NULL, device TEXT NOT NULL, at TEXT NOT NULL)",
+
+    # Points: one row for each finished quiz. Ranks, streaks and the leaderboard come from these.
+    # day is the UK date (2026-12-26), so "today" doesn't depend on the server's clock.
+    "CREATE TABLE IF NOT EXISTS point_events ("
+    "id {id}, user_id TEXT NOT NULL, attempt_id INTEGER NOT NULL, points INTEGER NOT NULL, "
+    "day TEXT NOT NULL, at TEXT NOT NULL)",
 ]
 
 # Columns added as the app grew. Older databases get them here; old data is kept.
@@ -88,6 +94,10 @@ ADDED_COLUMNS = [
     ("topic_links", "version", "INTEGER"),
     ("topic_links", "title", "TEXT"),
     ("quizzes", "user_id", "TEXT"),
+    # The leaderboard: on_board is 1 only if you chose to join; board_blocked is set by the admin
+    ("accounts", "on_board", "INTEGER"),
+    ("accounts", "board_blocked", "INTEGER"),
+    ("accounts", "last_seen", "TEXT"),
     # The AI safety check on usernames: ok, pending (not asked yet) or blocked
     ("accounts", "name_status", "TEXT"),
     ("accounts", "name_checked_at", "TEXT"),
@@ -110,6 +120,9 @@ INDEXES = [
     "CREATE INDEX IF NOT EXISTS tries_ip ON sign_in_attempts (ip_key, at)",
     "CREATE INDEX IF NOT EXISTS signups_device ON signups (device, at)",
     "CREATE INDEX IF NOT EXISTS signups_ip ON signups (ip_key, at)",
+    "CREATE UNIQUE INDEX IF NOT EXISTS points_attempt ON point_events (attempt_id)",
+    "CREATE INDEX IF NOT EXISTS points_user ON point_events (user_id, day)",
+    "CREATE INDEX IF NOT EXISTS points_day ON point_events (day)",
 ]
 
 

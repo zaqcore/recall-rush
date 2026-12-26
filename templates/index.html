@@ -1,6 +1,7 @@
 {% extends "base.html" %}
 {% import "_icons.html" as icons %}
 {% import "_ellie.html" as e %}
+{% import "_ranks.html" as ranks %}
 
 {% block title %}Recall Rush - Revise from your own notes{% endblock %}
 
@@ -28,6 +29,8 @@
 <p class="notice notice-small">This is a free online demo. Your notes and scores are cleared when the demo goes to sleep after 15 minutes with no visitors, and the free AI allowance is shared by everyone. To keep your data, <a href="https://github.com/zaqcore/recall-rush" target="_blank" rel="noopener">run it yourself from GitHub</a>.</p>
 {% endif %}
 {% endif %}
+
+{% if mine.total %}{{ ranks.strip(mine) }}{% endif %}
 
 {% if last %}
 <section class="card last-quiz" aria-label="Your last quiz">

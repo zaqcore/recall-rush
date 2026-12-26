@@ -63,7 +63,7 @@ The demo notice on the home page also changes from "cleared when the demo goes t
 
 ### The problem
 
-Your work was tied to one browser. Open Recall Rush on your phone and your laptop's notes weren't there. A leaderboard (coming in Stage 6) also needs names people can trust, and many users are children, so the sign-up had to keep as little personal information as possible.
+Your work was tied to one browser. Open Recall Rush on your phone and your laptop's notes weren't there. A leaderboard (Stage 6) also needs names people can trust, and many users are children, so the sign-up had to keep as little personal information as possible.
 
 ### The fix
 
@@ -91,7 +91,7 @@ While testing, a username like `terroristbomber` got through, because the first 
 1. **A word list** (`usernames.py`), instant, as you type. It covers swearing, sexual words, violence and terrorism, hate and slurs, drugs, self-harm and bullying. It sees through tricks: numbers between letters (`k1ll`), letters stretched three or more times (`fuuuck`), `_` between letters, and words joined together. Some words hide inside harmless ones, so they only count as a whole word (`ass` in `BigAss`, but not in `class`), and a list of harmless words is covered up before checking (`Scunthorpe`, `therapist`, `grapefruit`). Every word in a 77,000-word English dictionary was run through it to find harmless words it blocked by mistake, and those were fixed. Six or more numbers in a row are refused too, as they could be a phone number.
 2. **An AI safety model** (`moderation.py`), when you press Create account. Groq runs `gpt-oss-safeguard-20b`, a model made to follow a written rulebook. Its rulebook says Recall Rush is used by children, lists what isn't allowed (with examples near the line, like `IHateMaths` being fine but `ihategingers` not), and asks for a yes or no answer as JSON. It understands meaning, so it catches what a word list can't. Its free limit is small (3 checks a minute) and separate from the quiz AI. If it's busy, the account is still made, but the name is marked "waiting" and checked again on a later visit. A browser can only have 5 names checked every 10 minutes, so nobody can use up the limit.
 
-If a name fails either layer later on, even an account made before the rules changed, that account is sent to **Pick a new username** before it can do anything else. Its notes and scores stay. The leaderboard (Stage 6) will only show names the AI has passed.
+If a name fails either layer later on, even an account made before the rules changed, that account is sent to **Pick a new username** before it can do anything else. Its notes and scores stay. The leaderboard (Stage 6) only shows names the AI has passed.
 
 ### How it was tested
 
@@ -248,3 +248,51 @@ axe, a widely used accessibility checker, ran on 25 pages in 6 set-ups: laptop a
 ### If someone asks you about it
 
 > "I measured my colours with a colour-blindness model and found that right and wrong looked nearly identical in dark mode for someone with green-blindness, so I added a blue and orange set. Choices are checked against an allowed list and rendered by the server, so there's no flash. I ran axe on every page and a keyboard-only quiz, but automatic tools don't catch everything, so I'd test with real users next."
+
+---
+
+## Stage 6: points, ranks, streaks and the leaderboard (December 2026)
+
+### The problem
+
+Revision works best a little at a time, over many days. Nothing in Recall Rush gave you a reason to come back tomorrow, and there was no way to see how far you'd come.
+
+### The fix
+
+- **Points** for every finished quiz: 5, 10 or 15 for each right answer (Easy, Medium, Hard), 20 for a perfect score, and a small bonus for the first quiz of the day that grows with your streak. At most 500 a day.
+- **Ranks:** Spark, Flicker, Flash, Bolt, Surge, Storm, Thunder and Unforgettable. Each has 3 steps except the last, so there are 22 in all. They never go down.
+- **Streaks**, with one free rest day each week.
+- **A weekly leaderboard** for your year group or everyone. It starts again every Monday.
+- **An admin page** to take a name off the board or ask for a new one.
+
+### Where the ideas came from
+
+Fortnite, Rocket League and Rainbow Six Siege all use 8 main ranks split into small steps, so the next one is always close. Recall Rush keeps that shape with its own names and badges. Some things were changed on purpose, because this is for learning and many users are children:
+
+- **Ranks can't be lost.** The games take ranks away. Here a bad day never costs you anything.
+- **A rest day.** Duolingo found that breaking a streak can put people off, so it lets them pause for a day. Ours is free and automatic.
+- **Nobody sees who's last.** Studies found that being shown at the bottom puts some students off. You see the top 10, then only yourself and the people either side of you.
+- **Off by default.** The UK Children's Code says a child's information should only be visible to others if they choose it. So you join the leaderboard yourself, and the page says exactly what others will see.
+
+### How the code does it: `rewards.py`
+
+- Each finished quiz adds one row to a table called `point_events`: who, how many points, and which day. Your total, rank, streak and place are all worked out from those rows. Nothing is stored twice, so the numbers can't disagree.
+- The points row is saved in the same step as the quiz result, so you can't get one without the other. The database allows only one row for each quiz, so sending a quiz twice earns nothing.
+- The daily limit is applied when points are given and again when they're added up. Otherwise someone could earn 500 as a guest, sign in, and do it again.
+- A streak is worked out from the oldest day to the newest. Each missed day tries to use that week's rest day. If it's already used, the streak starts again.
+- Days are UK days. The server's clock is UTC, so without this, a quiz at half past midnight in summer would count for the day before.
+- To be on the board you need 3 quizzes on 2 different days and a checked username, so throwaway accounts can't fill it.
+- `/admin` only opens for the username in the `ADMIN_USERNAME` setting. Everyone else gets "not found", so the page doesn't even say it exists.
+
+### Words worth knowing
+
+| Word | What it means here |
+| --- | --- |
+| Event table | A list of things that happened, which totals are worked out from |
+| Transaction | Several saves that all happen together, or not at all |
+| Opt in | Off until you switch it on yourself |
+| Derived data | A number you can always work out again, so you don't need to store it |
+
+### If someone asks you about it
+
+> "I looked at how competitive games keep people climbing: 8 ranks, small steps, a visible next goal. Then I changed what didn't suit a learning site for children. Ranks never drop, streaks have a rest day, and the leaderboard is opt-in and never shows who's last. Everything is worked out from one table of events, so totals, streaks and places can't disagree."

@@ -53,10 +53,12 @@ She's drawn in code (SVG) and animated with CSS, so she stays sharp at any size.
 - **Lets you start fresh.** Erase your progress (your quiz history stays) or your whole quiz history. Ellie asks "Are you sure?" first, and your notes are never erased.
 - **Light and dark mode.** It follows your device, and the Light / Dark switch in the profile menu remembers your choice.
 - **Accessibility options for everyone.** Colour-blind friendly colours (blue and orange instead of green and red), two bigger text sizes, a reduce motion switch and an easy-read font (Lexend, with extra spacing). Guests can use them too, and with an account they follow you between devices. The whole app works by keyboard, and every page is checked with the axe accessibility checker.
+- **Points, ranks and streaks.** Every finished quiz earns points. Climb 22 steps from Spark to Unforgettable, with ranks that never go down, and keep a daily streak that forgives one rest day a week.
+- **A weekly leaderboard, only if you join.** Race your year group or everyone, starting fresh every Monday. It's off until you choose to join, it never shows who came last, and it needs 3 quizzes on 2 different days, so fake accounts can't fill it.
 - **Accounts without an email.** Pick your year group, a username and a password. There's no email or real name, and a one-time recovery code gets you back in if you forget your password. Or tap "Try without an account" and make one later: what you did as a guest moves into it.
 - **Safe usernames, checked twice.** A word list checks names as you type: swearing, sexual words, violence and terrorism, hate, drugs, self-harm and bullying, even when hidden (`k1ll`, `fuuuck`, `terroristbomber`), plus long numbers that could be a phone number. Then, when you press Create account, Groq's safety model `gpt-oss-safeguard-20b` judges the name against a written rulebook for a site used by children. If the AI is busy, the name waits and is checked again later. Any account whose name fails, even an old one, must pick a new name before carrying on. "Suggest one" offers made-up names like BraveOtter42.
 - **Protected sign-ins.** Passwords are stored scrambled (scrypt). Five wrong tries lock a username for 15 minutes, new accounts are limited per device and per connection each day, and a Cloudflare Turnstile bot check guards sign-up.
-- **Your own Settings.** Tap your badge for a menu with Settings, Accessibility, Light / Dark and Sign out. Guests get a badge too, with Create account and Sign in. Settings has your year group and learning style, Change password (which signs out any other device), a new recovery code, and Delete account, which removes your account and everything in it after an "Are you sure?" from nervous Ellie.
+- **Your own Settings.** Tap your badge for a menu with Settings, Accessibility, Light / Dark and Sign out, plus your rank. Guests get a badge too, with Create account and Sign in. Settings has your year group and learning style, Change password (which signs out any other device), a new recovery code, and Delete account, which removes your account and everything in it after an "Are you sure?" from nervous Ellie.
 - **Keeps your data private.** Your notes, quizzes and progress are only shown to you. The [privacy page](https://recall-rush.onrender.com/privacy) says in plain words what's kept.
 
 ## How it works
@@ -124,7 +126,7 @@ TAVILY_API_KEY=your-tavily-key
 SECRET_KEY=any-long-random-text
 ```
 
-The app saves everything to a file called `revision_tool.db`. To use Postgres instead, as the live demo does with Neon, add a line `DATABASE_URL=your-postgres-connection-string`. To turn on the bot check on sign-up, add `TURNSTILE_SITE_KEY` and `TURNSTILE_SECRET_KEY` from a free Cloudflare Turnstile widget; without them, sign-up works with no bot check.
+The app saves everything to a file called `revision_tool.db`. To use Postgres instead, as the live demo does with Neon, add a line `DATABASE_URL=your-postgres-connection-string`. To turn on the bot check on sign-up, add `TURNSTILE_SITE_KEY` and `TURNSTILE_SECRET_KEY` from a free Cloudflare Turnstile widget; without them, sign-up works with no bot check. To open the leaderboard admin page at `/admin`, add `ADMIN_USERNAME` with the username of your own account.
 
 You can make a random `SECRET_KEY` with `py -c "import secrets; print(secrets.token_hex(32))"`. Never commit `.env`; it is already listed in `.gitignore`.
 
@@ -147,6 +149,7 @@ On Mac or Linux, use `python3` instead of `py`.
 ```
 app.py                  the server: notes, quizzes, links, progress
 accounts.py             create account, sign in and out, recovery codes, limits, bot check
+rewards.py              points, ranks, streaks, the leaderboard and its admin page
 accessibility.py        colours, text size, motion and font choices
 usernames.py            username rules, the word filter and name ideas
 moderation.py           the AI safety check on usernames, with its written policy
@@ -162,6 +165,9 @@ templates/
   marking.html          shown while a handed-in quiz is being marked
   score.html            results after a quiz
   progress.html         every topic, weakest first
+  leaderboard.html      the weekly leaderboard
+  admin.html            take a name off the leaderboard (only for the admin)
+  _ranks.html           rank badges, streak week and points cards
   history.html          list of past quizzes
   history_detail.html   one past quiz
   _topics.html          shared pieces: links, topic rows, answer cards
@@ -192,7 +198,6 @@ requirements.txt        Python packages
 
 - Save edits made to the revision notes
 - Optional Google sign-in for 13 and over
-- Points, daily streaks and a weekly leaderboard
 - Ellie's revision help: how long to revise each topic, memory tricks and a revise-again schedule
 
 ## How I built this

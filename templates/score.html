@@ -1,5 +1,6 @@
 {% extends "base.html" %}
 {% import "_topics.html" as topics %}
+{% import "_ranks.html" as ranks %}
 {% import "_quiz_setup.html" as qs with context %}
 
 {% block title %}Your score: {{ score }}/{{ total }} - Recall Rush{% endblock %}
@@ -7,7 +8,9 @@
 {% block body_class %}quiet{% endblock %}
 
 {% block content %}
-{{ topics.score_card(score, total, (difficulty_label ~ " quiz") if difficulty_label else "", level_up) }}
+{{ topics.score_card(score, total, (difficulty_label ~ " quiz") if difficulty_label else "", level_up or (reward and reward.ranked_up and score >= total * 0.6)) }}
+
+{% if reward %}{{ ranks.reward_card(reward) }}{% endif %}
 
 {% if level_up %}
 {{ topics.level_up_banner(level_up) }}

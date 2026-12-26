@@ -54,7 +54,7 @@ TURNSTILE_SITE_KEY = os.getenv("TURNSTILE_SITE_KEY", "")
 TURNSTILE_SECRET_KEY = os.getenv("TURNSTILE_SECRET_KEY", "")
 
 # Everything a visitor owns, so a guest's work can move into their account
-OWNED_TABLES = ("notes", "quiz_attempts", "quizzes")
+OWNED_TABLES = ("notes", "quiz_attempts", "quizzes", "point_events")
 
 NAME_TRIES = 5            # AI-checked usernames per browser...
 NAME_TRY_MINUTES = 10     # ...in this many minutes, so nobody can use up the AI's small limit
@@ -262,7 +262,7 @@ def refresh_account():
         return session.get("name_status") or "pending"
     session["account_seen_at"] = now()
     db = get_db()
-    row = db.execute("SELECT username, name_status, name_checked_at, session_gen, access FROM accounts WHERE id = ?",
+    row = db.execute("SELECT username, name_status, name_checked_at, session_gen, access, last_seen FROM accounts WHERE id = ?",
                      (session["account_id"],)).fetchone()
     if not row or (row["session_gen"] or 0) != session.get("gen", 0):
         db.close()   # removed, or its password changed somewhere else: carry on as a guest
@@ -271,6 +271,9 @@ def refresh_account():
     saved = accessibility.from_text(row["access"])
     if saved is not None:
         session["access"] = saved   # changed on another device
+    if (row["last_seen"] or "")[:10] != now()[:10]:   # once a day: this account is in use
+        db.execute("UPDATE accounts SET last_seen = ? WHERE id = ?", (now(), session["account_id"]))
+        db.commit()
     status = row["name_status"] or "pending"
     if status == "pending" and (row["name_checked_at"] or "") < ago(minutes=10):
         db.execute("UPDATE accounts SET name_checked_at = ? WHERE id = ?", (now(), session["account_id"]))
@@ -315,6 +318,7 @@ def start_session(account):
     session["name_status"] = account["name_status"] or "pending"
     session["gen"] = account["session_gen"] or 0        # goes up when the password changes
     session["account_seen_at"] = now()
+    session.pop("points", None)       # the profile menu's rank: worked out again for this account
     if account["year_group"]:
         session["level"] = account["year_group"]
     accessibility.on_sign_in(account, guest_choices)
@@ -621,7 +625,7 @@ def delete_everything(db, account):
     db.execute(f"DELETE FROM question_results WHERE attempt_id IN ({attempts})", (uid,))
     db.execute(f"DELETE FROM attempt_tips WHERE attempt_id IN ({attempts})", (uid,))
     db.execute(f"DELETE FROM topic_links WHERE note_id IN ({notes})", (uid,))
-    for table in ("quiz_attempts", "quizzes", "notes", "progress_resets"):
+    for table in ("quiz_attempts", "quizzes", "notes", "progress_resets", "point_events"):
         db.execute(f"DELETE FROM {table} WHERE user_id = ?", (uid,))
     db.execute("DELETE FROM sign_in_attempts WHERE username_key = ?", (account["username_key"],))
     db.execute("DELETE FROM accounts WHERE id = ?", (account["id"],))

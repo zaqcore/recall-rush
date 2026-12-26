@@ -1,0 +1,143 @@
+{# Ranks, points and streaks. The badges are drawn here: each rank has its own shape and colours,
+   and 1 to 3 dots for the step. Names always sit beside them, so colour is never the only clue. #}
+{% import "_icons.html" as icons %}
+
+{% set LOOKS = {
+    "spark": ("#C9804F", "#8A4B25"), "flicker": ("#BFD0EA", "#44577E"), "flash": ("#F0B429", "#A87200"),
+    "bolt": ("#2FB5A6", "#14736A"), "surge": ("#4CAF68", "#236B38"), "storm": ("#4C9DF2", "#1D5FB8"),
+    "thunder": ("#8D70F0", "#573CB8"), "unforgettable": ("#FF9F1C", "#B85F00")
+} %}
+
+{% macro emblem(rank, size=56) -%}
+{% set fill, edge = LOOKS[rank.key] %}
+<svg class="emblem" width="{{ size }}" height="{{ size }}" viewBox="{{ "0 0 72 74" if rank.part else "3 0 66 66" }}" aria-hidden="true" focusable="false">
+    <g fill="{{ fill }}" stroke="{{ edge }}" stroke-width="3" stroke-linejoin="round">
+    {%- if rank.key in ("surge", "storm", "thunder", "unforgettable") %}
+        <path d="M18 24 4 20l5 9-5 3 7 6-3 4 12 4ZM54 24l14-4-5 9 5 3-7 6 3 4-12 4Z"/>
+    {%- endif %}
+    {%- if rank.key == "unforgettable" %}<path d="M24 14 21 3l9 6 6-7 6 7 9-6-3 11Z"/>{% endif %}
+    {%- if rank.key == "spark" %}<circle cx="36" cy="33" r="21"/>
+    {%- elif rank.key == "flicker" %}<rect x="19" y="16" width="34" height="34" rx="6" transform="rotate(45 36 33)"/>
+    {%- elif rank.key in ("flash", "storm") %}<path d="M36 10 56 17v17c0 11-9 18-20 22-11-4-20-11-20-22V17Z"/>
+    {%- elif rank.key in ("bolt", "surge") %}<path d="M36 9 56 21v24L36 57 16 45V21Z"/>
+    {%- else %}<path d="m36 9 7 6 9-1 1 9 7 6-5 7 2 9-9 2-4 8-8-4-8 4-4-8-9-2 2-9-5-7 7-6 1-9 9 1Z"/>{% endif %}
+    </g>
+    <path d="M39 17 26 36h8l-3 14 15-20h-9l4-13Z" fill="#FFFFFF" stroke="{{ edge }}" stroke-width="1.5" stroke-linejoin="round"/>
+    {%- for dot in range(rank.part) %}
+    <circle cx="{{ 36 + (loop.index0 - (rank.part - 1) / 2) * 13 }}" cy="66" r="4.8" fill="{{ fill }}" stroke="{{ edge }}" stroke-width="2"/>
+    {%- endfor %}
+</svg>
+{%- endmacro %}
+
+{% macro next_rank(rank) %}
+<div class="bar rank-bar"><div class="bar-fill" style="width: {{ rank.percent }}%"></div></div>
+<p class="rank-next">{% if rank.next %}<strong>{{ rank.to_go }}</strong> point{{ "s" if rank.to_go != 1 }} to {{ rank.next }}{% else %}The top rank. Elephants never forget, and neither do you!{% endif %}</p>
+{% endmacro %}
+
+{% macro streak_words(streak) %}
+{%- if not streak.count %}Finish a quiz today to start a streak.
+{%- elif streak.done_today %}Done for today. Come back tomorrow for day {{ streak.count + 1 }}.
+{%- else %}Finish a quiz today to make it {{ streak.count + 1 }}.{% endif %}
+{%- endmacro %}
+
+{# Home: one slim card with your rank and streak #}
+{% macro strip(mine) %}
+<section class="card rank-strip" aria-label="Your rank and streak">
+    <div class="rank-side">
+        {{ emblem(mine.rank, 60) }}
+        <div class="rank-info">
+            <p class="rank-name">{{ mine.rank.name }}</p>
+            {{ next_rank(mine.rank) }}
+        </div>
+    </div>
+    <div class="streak-side">
+        <span class="flame {{ 'lit' if mine.streak.done_today }}">{{ icons.icon("flame", 26) }}</span>
+        <p><strong>{{ mine.streak.count }} day{{ "s" if mine.streak.count != 1 }} in a row</strong> <span class="muted">{{ streak_words(mine.streak) }}</span></p>
+    </div>
+</section>
+{% endmacro %}
+
+{% macro week_row(mine) %}
+<ol class="week" aria-label="This week">
+    {% for d in mine.week %}
+    <li class="{{ d.state }}{{ ' is-today' if d.today }}">
+        <span aria-hidden="true">{{ d.letter }}</span>
+        <span class="dot">{% if d.state == "done" %}{{ icons.icon("check", 16) }}{% elif d.state == "rest" %}{{ icons.icon("moon", 15) }}{% endif %}</span>
+        <span class="sr-only">{{ d.name }}{{ ", today" if d.today }}: {{ {"done": "quiz done", "rest": "rest day", "today": "no quiz yet", "later": "still to come", "missed": "no quiz"}[d.state] }}</span>
+    </li>
+    {% endfor %}
+</ol>
+{% endmacro %}
+
+{# Progress: rank, streak and how it all works #}
+{% macro rank_card(mine, ladder) %}
+<section class="card rank-card">
+    <h2>Rank and streak</h2>
+    <div class="rank-cols">
+        <div class="rank-side">
+            {{ emblem(mine.rank, 84) }}
+            <div class="rank-info">
+                <p class="rank-name">{{ mine.rank.name }}</p>
+                <p class="muted small rank-total">{{ "{:,}".format(mine.total) }} points in all</p>
+                {{ next_rank(mine.rank) }}
+            </div>
+        </div>
+        <div>
+            <p class="streak-count"><span class="flame {{ 'lit' if mine.streak.done_today }}">{{ icons.icon("flame", 22) }}</span> <strong>{{ mine.streak.count }} day{{ "s" if mine.streak.count != 1 }} in a row</strong>{% if mine.best_streak > mine.streak.count %} <span class="muted">(your best: {{ mine.best_streak }})</span>{% endif %}</p>
+            {{ week_row(mine) }}
+            <p class="muted small streak-note">{{ streak_words(mine.streak) }} {% if mine.streak.rest_used %}This week's rest day is used.{% else %}You get one free rest day a week.{% endif %}</p>
+        </div>
+    </div>
+    <ol class="ladder" aria-label="All the ranks">
+        {% for step in ladder if step.part in (0, 1) %}
+        <li class="{{ 'here' if step.tier == mine.rank.tier }}">
+            {{ emblem({"key": step.key, "part": 0}, 44) }}
+            <strong>{{ step.name.split(" ")[0] }}</strong>
+            <span class="muted">{{ "{:,}".format(step.start) }}<span class="sr-only"> points{{ ", you're here" if step.tier == mine.rank.tier }}</span></span>
+        </li>
+        {% endfor %}
+    </ol>
+    <p class="week-points"><strong>{{ mine.this_week }}</strong> points this week{% if mine.last_week %}{% if mine.this_week > mine.last_week %}. You've beaten last week's {{ mine.last_week }}!{% else %}. Last week you got {{ mine.last_week }}.{% endif %}{% else %}.{% endif %} <a href="/leaderboard">Weekly leaderboard</a></p>
+    <details class="how-points">
+        <summary>How points and ranks work {{ icons.icon("chevron-down", 16) }}</summary>
+        {{ rules() }}
+    </details>
+</section>
+{% endmacro %}
+
+{% macro rules() %}
+<ul class="plain-list">
+    <li>Each right answer: <strong>5</strong> points on Easy, <strong>10</strong> on Medium, <strong>15</strong> on Hard.</li>
+    <li>A perfect score: <strong>20</strong> extra.</li>
+    <li>Your first quiz of the day: <strong>5</strong> extra for each day of your streak, up to 25.</li>
+    <li>You can earn up to <strong>500</strong> points a day.</li>
+    <li>Ranks never go down, even if you take a break.</li>
+</ul>
+{% endmacro %}
+
+{# Score page: what this quiz earned. Going up a rank turns the whole card orange #}
+{% macro reward_card(reward) %}
+<section class="card points-card{{ ' rank-up' if reward.ranked_up }}" aria-label="Points for this quiz">
+    {% if reward.ranked_up %}
+    <div class="rank-up-side" role="status">
+        {{ emblem(reward.rank, 104) }}
+        <p><span class="rank-up-label">{{ "New rank!" if reward.new_tier else "Rank up!" }}</span><strong>{{ reward.rank.name }}</strong></p>
+    </div>
+    {% endif %}
+    <div class="points-won">
+        <p class="points-big">+{{ reward.given }} <span>points</span></p>
+        <p class="muted small">{{ reward.right }} for right answers{% if reward.perfect %}, {{ reward.perfect }} for a perfect score{% endif %}{% if reward.bonus %}, {{ reward.bonus }} for your first quiz today{% endif %}.{% if reward.capped %} You've reached today's limit of 500.{% endif %}</p>
+        <p class="streak-count"><span class="flame lit">{{ icons.icon("flame", 20) }}</span> <strong>{{ reward.streak.count }} day{{ "s" if reward.streak.count != 1 }} in a row</strong></p>
+        {% if reward.ranked_up %}{{ next_rank(reward.rank) }}{% endif %}
+    </div>
+    {% if not reward.ranked_up %}
+    <div class="rank-side">
+        {{ emblem(reward.rank, 60) }}
+        <div class="rank-info">
+            <p class="rank-name">{{ reward.rank.name }}</p>
+            {{ next_rank(reward.rank) }}
+        </div>
+    </div>
+    {% endif %}
+</section>
+{% endmacro %}

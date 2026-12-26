@@ -1,0 +1,105 @@
+{% extends "base.html" %}
+{% import "_ellie.html" as e %}
+{% import "_icons.html" as icons %}
+{% import "_ranks.html" as ranks %}
+
+{% block title %}Leaderboard - Recall Rush{% endblock %}
+
+{% macro row(p) %}
+<li class="board-row{{ ' me' if p.id == my_id }}{{ ' top' ~ p.place if p.place <= 3 }}">
+    <span class="place"><span class="sr-only">Place </span>{{ p.place }}</span>
+    {{ ranks.emblem(p.rank, 48 if p.place == 1 else 42) }}
+    <span class="who-cell"><strong>{{ p.username }}</strong>{% if p.id == my_id %} <span class="pill">You</span>{% endif %}<span class="muted small">{{ p.rank.name }}</span></span>
+    <span class="board-points"><strong>{{ p.points }}</strong> <span class="muted small">points</span></span>
+</li>
+{% endmacro %}
+
+{% block content %}
+<div class="page-head">
+    <div>
+        <h1>Leaderboard</h1>
+        <p class="page-sub">This week's points. Everyone starts again on Monday {{ reset_day.day }} {{ reset_day.strftime("%b") }}.</p>
+    </div>
+</div>
+
+{% if done == "joined" and joined %}<p class="notice cleared" role="status">You've joined! {% if needed %}You'll appear once you've done a little more (see below).{% else %}Good luck this week.{% endif %}</p>{% endif %}
+{% if done == "left" and not joined %}<p class="notice cleared" role="status">You've left the leaderboard. Nobody can see you on it now. Your points and rank are safe.</p>{% endif %}
+
+{% if not signed_in %}
+<section class="card board-invite">
+    {{ e.ellie("happy", 130) }}
+    <div>
+        <h2>See how your year group is doing</h2>
+        <p>Make an account to see the leaderboard, and join it if you want to. The points you've earned as a guest come with you.</p>
+        <div class="actions">
+            <a class="btn" href="/signup">Create account</a>
+            <a class="btn btn-secondary" href="/signin">Sign in</a>
+        </div>
+    </div>
+</section>
+<section class="card"><h2>How points work</h2>{{ ranks.rules() }}</section>
+{% else %}
+
+{% if removed %}
+<p class="notice">Your name has been taken off the leaderboard by the person who runs Recall Rush. Your points, rank and streak still work as normal.</p>
+{% elif not joined %}
+<section class="card board-join">
+    <h2>Want to join in?</h2>
+    <p>You're not on the leaderboard, and nobody can see you, unless you choose to join.</p>
+    <p class="muted">If you join, other people with an account can see your <strong>username</strong>, <strong>rank</strong>, <strong>points this week</strong> and <strong>year group</strong>. Never your notes or quizzes. You can leave whenever you like.</p>
+    <p>{% if needed %}You'll appear once you've done 3 quizzes, on at least 2 different days.{% else %}You've done enough quizzes to appear straight away.{% endif %} If you don't join, you still earn points and ranks.</p>
+    <form action="/leaderboard/join" method="POST" class="actions"><button type="submit" class="btn btn-secondary" name="on" value="yes">Join the leaderboard</button></form>
+</section>
+{% elif needed %}
+<p class="notice"><strong>Nearly there.</strong> You'll appear once you've done 3 quizzes, on at least 2 different days. So far: <strong>{{ [3 - needed.quizzes, 3] | min }} of 3 quizzes</strong> and <strong>{{ 2 - needed.days }} of 2 days</strong>.</p>
+{% elif waiting %}
+<p class="notice">Your username is still being checked, so you're not showing yet. This usually takes a few minutes.</p>
+{% elif not board.place %}
+<p class="notice">You're in! Finish a quiz this week and you'll show up here.</p>
+{% elif board.place == 1 %}
+<p class="notice">You're <strong>1st</strong> {{ "out of everyone" if group == "everyone" else "in " ~ year_label }} this week. Nice work!</p>
+{% elif board.gap %}
+<p class="notice">You're <strong>{{ board.place | ordinal }}</strong> {{ "out of everyone" if group == "everyone" else "in " ~ year_label }} this week. <strong>{{ board.gap }} point{{ "s" if board.gap != 1 }}</strong> to reach {{ board.gap_place | ordinal }}.</p>
+{% endif %}
+
+<section class="card board-card">
+    {% if year_label %}
+    <nav class="board-tabs" aria-label="Who to show">
+        <a href="/leaderboard" {% if group == "year" %}aria-current="page"{% endif %}>{{ year_label }}</a>
+        <a href="/leaderboard?group=everyone" {% if group == "everyone" %}aria-current="page"{% endif %}>Everyone</a>
+    </nav>
+    {% endif %}
+    <h2 class="sr-only">{{ "Everyone" if group == "everyone" else year_label }}, this week</h2>
+    {% if board.top %}
+    <ol class="board">{% for p in board.top %}{{ row(p) }}{% endfor %}</ol>
+    {% if board.near %}
+    <p class="board-gap" aria-hidden="true">&middot; &middot; &middot;</p>
+    <ol class="board" aria-label="Near you">{% for p in board.near %}{{ row(p) }}{% endfor %}</ol>
+    {% endif %}
+    {% else %}
+    <div class="empty-state empty-big">
+        {{ e.ellie("grow", 150, "Ellie watching an empty chart fill up") }}
+        <p>Nobody has scored yet this week{{ "" if group == "everyone" else " in your year group" }}. The first place is up for grabs!</p>
+        <a class="btn" href="/">Start revising</a>
+    </div>
+    {% endif %}
+</section>
+
+{% if last %}
+<section class="card last-week">
+    <h2>Last week's top {{ last | length if last | length > 1 else "spot" }}</h2>
+    <ol>{% for p in last %}<li>{{ ranks.emblem(p.rank, 36) }}<span><strong>{{ p.place | ordinal }}: {{ p.username }}</strong> <span class="muted small">{{ p.points }} points</span></span></li>{% endfor %}</ol>
+</section>
+{% endif %}
+
+<section class="card board-how">
+    <h2>How it works</h2>
+    {{ ranks.rules() }}
+    <p class="muted small">To appear you need {{ 3 }} quizzes on {{ 2 }} different days. See your rank and streak on <a href="/progress">Progress</a>.</p>
+</section>
+
+{% if joined and not removed %}
+<form action="/leaderboard/join" method="POST" class="leave-row"><button type="submit" class="link-button" name="on" value="no">Leave the leaderboard</button></form>
+{% endif %}
+{% endif %}
+{% endblock %}

@@ -1,0 +1,32 @@
+{% extends "base.html" %}
+{% block title %}Admin - Recall Rush{% endblock %}
+{% block body_class %}quiet{% endblock %}
+{% block content %}
+<div class="page-head"><div>
+    <h1>Leaderboard admin</h1>
+    <p class="page-sub">Only you can open this page. {{ count }} account{{ "s" if count != 1 }} in all.</p>
+</div></div>
+{% if done %}<p class="notice cleared" role="status">Done.</p>{% endif %}
+<section class="card">
+    <form action="/admin" method="GET" class="field-row admin-find">
+        <label class="sr-only" for="find">Find a username</label>
+        <input class="text-input" id="find" name="find" value="{{ find }}" maxlength="16" placeholder="Find a username">
+        <button type="submit" class="btn btn-secondary">Find</button>
+    </form>
+    <h2>{{ "Matching accounts" if find else "On the leaderboard" }}</h2>
+    {% for p in people %}
+    <div class="admin-row">
+        <p><strong>{{ p.username }}</strong>
+            <span class="muted small">{{ "taken off by you" if p.board_blocked else ("joined" if p.on_board else "not joined") }}{% if p.name_status != "ok" %}, name {{ "must change" if p.name_status == "blocked" else "not checked yet" }}{% endif %}</span></p>
+        <form action="/admin" method="POST">
+            <input type="hidden" name="id" value="{{ p.id }}">
+            {% if p.board_blocked %}<button class="btn btn-secondary btn-small" name="what" value="restore">Put back<span class="sr-only"> {{ p.username }}</span></button>
+            {% else %}<button class="btn btn-secondary btn-small" name="what" value="remove">Take off the board<span class="sr-only">: {{ p.username }}</span></button>{% endif %}
+            {% if p.id != my_id and p.name_status != "blocked" %}<button class="btn btn-secondary btn-small" name="what" value="rename">Ask for a new name<span class="sr-only"> instead of {{ p.username }}</span></button>{% endif %}
+        </form>
+    </div>
+    {% else %}
+    <p class="muted">{{ "No username matches that." if find else "Nobody has joined yet." }}</p>
+    {% endfor %}
+</section>
+{% endblock %}

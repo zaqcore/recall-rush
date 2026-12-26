@@ -2,6 +2,7 @@
 {% import "_topics.html" as topics %}
 {% import "_ellie.html" as e %}
 {% import "_erase.html" as er %}
+{% import "_ranks.html" as ranks %}
 
 {% block title %}Your progress - Recall Rush{% endblock %}
 
@@ -9,14 +10,18 @@
 <div class="page-head">
     <div>
         <h1>Your progress</h1>
-        {% if progress %}<p class="page-sub">Every topic you've been quizzed on, weakest first.</p>{% endif %}
+        {% if mine.total %}<p class="page-sub">Your rank, your streak and every topic you've been quizzed on.</p>{% endif %}
     </div>
 </div>
 
 {% if erased %}<p class="notice cleared" role="status">{{ erase.done }}</p>{% endif %}
 
+{% if mine.total %}{{ ranks.rank_card(mine, ladder) }}{% endif %}
+
 <section class="card">
     {% if progress %}
+    {% if mine.total %}<h2>Your topics</h2>{% endif %}
+    <p class="muted topics-title">Every topic you've been quizzed on, weakest first.</p>
     <div class="stats">
         <div class="stat"><strong>{{ summary.topics }}</strong><span>topics tracked</span></div>
         <div class="stat {{ 'warn' if summary.weak }}"><strong>{{ summary.weak }}</strong><span>to revise</span></div>

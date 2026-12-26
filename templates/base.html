@@ -1,5 +1,6 @@
 {% import "_ellie.html" as e %}
 {% import "_icons.html" as icons %}
+{% import "_ranks.html" as ranks %}
 <!DOCTYPE html>
 <html lang="en" data-colours="{{ access.colours }}" data-text="{{ access.text }}" data-motion="{{ access.motion }}" data-font="{{ access.font }}">
 <head>
@@ -184,7 +185,7 @@
         .account-menu a.btn { margin-bottom: 8px; }
         @media (max-width: 640px) {
             /* Phones: logo and your badge on the first row, the pages underneath */
-            .site-nav { order: 3; flex: 1 1 100%; margin-left: -10px; }
+            .site-nav { order: 3; flex: 1 1 100%; margin-left: -10px; flex-wrap: wrap; }
             .site-nav a { padding: 9px 10px; }
             .account { order: 2; margin-left: auto; }
         }
@@ -467,7 +468,7 @@
         .empty-big { flex-direction: column; text-align: center; padding: 40px 24px; gap: 14px; }
         .empty-big p { max-width: 46ch; }
         .empty-big .btn { margin-top: 6px; }
-        @media (max-width: 480px) { .stats { grid-template-columns: minmax(0, 1fr); } .empty-state { flex-direction: column; text-align: center; } }
+        @media (max-width: 480px) { .stats { gap: 8px; } .stat { padding: 12px 10px; } .stat strong { font-size: 1.5rem; } .stat span { font-size: 0.8rem; } :root:not([data-text="normal"]) .stats { grid-template-columns: minmax(0, 1fr); } .empty-state { flex-direction: column; text-align: center; } }
 
         /* Score card with Ellie's reaction */
         .score-card { display: flex; align-items: center; gap: 32px; padding: 28px 32px; overflow: hidden; }
@@ -490,6 +491,99 @@
         /* Answer cards */
         .result-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; }
         .result-head h3 { margin: 0 0 10px; overflow-wrap: anywhere; font-family: var(--font-body); font-weight: 700; font-size: 1.05rem; }
+        /* Ranks, points and streaks */
+        .emblem { flex-shrink: 0; }
+        .rank-side { display: flex; align-items: center; gap: 16px; min-width: 0; flex: 1 1 280px; }
+        .rank-info { flex: 1; min-width: 0; }
+        .rank-name { margin: 0; font: 600 1.35rem/1.2 var(--font-head); color: var(--ink); }
+        .rank-total { margin: 2px 0 0; }
+        .rank-bar { margin: 8px 0 6px; }
+        .rank-next { margin: 0; font-size: 0.92rem; color: var(--muted); }
+        .rank-next strong { color: var(--ink); }
+        .flame { display: inline-grid; place-items: center; color: var(--muted); flex-shrink: 0; }
+        .flame.lit { color: var(--reward-ink); }
+        .flame.lit .icon { fill: #FF9F1C; }
+        .who-sub .emblem { vertical-align: middle; }
+        .rank-strip { display: flex; flex-wrap: wrap; align-items: center; gap: 16px 32px; padding: 16px 20px; margin-bottom: 22px; }
+        .streak-side { display: flex; align-items: center; gap: 12px; flex: 1 1 240px; min-width: 0; }
+        .streak-side .flame { width: 46px; height: 46px; border-radius: 50%; background: var(--soft); }
+        .streak-side p { margin: 0; min-width: 0; }
+        .streak-side p strong { display: block; }
+        .streak-side p .muted { font-size: 0.92rem; }
+        .rank-cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 19rem), 1fr)); gap: 22px 40px; align-items: center; }
+        .streak-count { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 8px; margin: 0; }
+        .week { list-style: none; display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px; max-width: 340px; margin: 12px 0; padding: 0; }
+        .week li { display: grid; justify-items: center; gap: 6px; font-size: 0.8rem; font-weight: 700; color: var(--muted); }
+        .week .dot { width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center; background: var(--soft); box-shadow: inset 0 0 0 2px var(--line); }
+        .week .done .dot { background: var(--primary); color: var(--on-primary); box-shadow: none; }
+        .week .rest .dot { background: var(--primary-soft); color: var(--link); box-shadow: none; }
+        .week .is-today { color: var(--link); }
+        .week .is-today .dot { outline: 2px solid var(--primary); outline-offset: 2px; }
+        .streak-note { margin: 0; }
+        .week-points { margin: 20px 0 0; padding-top: 16px; border-top: 1.5px solid var(--line); }
+        .how-points { margin-top: 12px; }
+        .how-points summary { display: inline-flex; align-items: center; gap: 6px; min-height: 32px; cursor: pointer; color: var(--link); font-weight: 700; list-style: none; }
+        .how-points summary::-webkit-details-marker { display: none; }
+        .how-points[open] summary .icon { transform: rotate(180deg); }
+        .how-points .plain-list { margin-top: 10px; }
+        .ladder { list-style: none; margin: 22px 0 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(5.5rem, 1fr)); gap: 8px; }
+        .ladder li { display: grid; justify-items: center; gap: 2px; padding: 10px 0; border-radius: 16px; background: var(--soft); min-width: 0; font-size: 0.76rem; line-height: 1.4; text-align: center; }
+        .ladder li.here { box-shadow: inset 0 0 0 2px var(--primary); }
+        .topics-title { margin: 0 0 14px; }
+        .points-card { display: flex; flex-wrap: wrap; align-items: center; gap: 20px 40px; }
+        .points-won { flex: 1 1 260px; min-width: 0; }
+        .points-won > p { margin: 0 0 8px; }
+        .points-won > p:last-child { margin: 0; }
+        .points-big { font: 600 2.2rem/1.1 var(--font-head); color: var(--reward-ink); }
+        .points-big span { font-size: 1.2rem; }
+        /* Going up a rank: the whole card turns orange */
+        .points-card.rank-up { background: var(--reward-soft); border-color: transparent; }
+        .rank-up-side { display: flex; align-items: center; gap: 20px; flex: 1 1 280px; min-width: 0; }
+        .rank-up-side p { margin: 0; min-width: 0; }
+        .rank-up-side strong { display: block; font: 600 clamp(1.7rem, 5vw, 2.3rem)/1.15 var(--font-head); color: var(--ink); }
+        .rank-up-label { font: 600 1.1rem/1.3 var(--font-head); color: var(--reward-ink); }
+        .points-card.rank-up :is(.muted, .rank-next) { color: var(--ink); }
+        .points-card.rank-up .rank-bar { background: var(--surface); margin-top: 14px; }
+        /* Leaderboard */
+        .board-tabs { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 16px; }
+        .board-tabs a { display: inline-flex; align-items: center; min-height: 42px; padding: 0 18px; border-radius: 99px; font-weight: 700; text-decoration: none; color: var(--muted); box-shadow: inset 0 0 0 2px var(--line); }
+        .board-tabs a:hover { background: var(--soft); color: var(--ink); }
+        .board-tabs a[aria-current="page"] { background: var(--primary-soft); color: var(--link); box-shadow: inset 0 0 0 2px var(--primary); }
+        .board { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+        .board-row { display: flex; align-items: center; gap: 14px; padding: 10px 16px; border-radius: 16px; background: var(--soft); min-width: 0; }
+        .board-row .place { flex: 0 0 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; font: 600 1.05rem/1 var(--font-head); color: var(--muted); }
+        .board-row:is(.top1, .top2, .top3) .place { background: var(--reward-soft); color: var(--reward-ink); }
+        .board-row.top1 { padding-top: 13px; padding-bottom: 13px; background: var(--reward-soft); }
+        .board-row.top1 .place { background: var(--surface); }
+        .board-row.top1 .muted { color: var(--ink); }
+        .board-row.me { background: var(--primary-soft); box-shadow: inset 0 0 0 2px var(--primary); }
+        .board-row.me .pill { background: var(--surface); padding: 3px 9px; margin-left: 4px; }
+        .board-row.me .muted { color: var(--ink); }
+        .who-cell { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+        .who-cell .small { display: block; }
+        .board-points { text-align: right; white-space: nowrap; }
+        .board-points strong { font: 600 1.2rem/1 var(--font-head); }
+        .board-gap { text-align: center; margin: 8px 0; color: var(--muted); font-weight: 700; }
+        .board-invite { display: flex; align-items: center; gap: 28px; }
+        .board-invite > div { min-width: 0; }
+        .last-week ol { list-style: none; margin: 12px 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: 12px 32px; }
+        .last-week li { display: flex; align-items: center; gap: 10px; }
+        .leave-row { margin-top: 18px; text-align: center; }
+        .link-button { border: 0; background: none; padding: 10px; cursor: pointer; font: 600 0.95rem/1.2 var(--font-body); color: var(--muted); text-decoration: underline; text-underline-offset: 3px; }
+        .link-button:hover { color: var(--ink); }
+        .admin-find { margin-bottom: 22px; }
+        .admin-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 20px; padding: 14px 0; border-top: 1.5px solid var(--line); }
+        .admin-row p { margin: 0; overflow-wrap: anywhere; }
+        .admin-row .small { display: block; }
+        .admin-row form { display: flex; flex-wrap: wrap; gap: 8px; }
+        @media (max-width: 480px) {
+            .board-invite { flex-direction: column; text-align: center; }
+            .board-invite .actions { justify-content: center; }
+            .board-row { gap: 10px; padding: 10px 12px; }
+            .board-row .place { flex-basis: 28px; height: 28px; }
+            .board-points .small { display: block; }
+        }
+
         .tag { flex-shrink: 0; display: inline-block; padding: 4px 12px; border-radius: 99px; font-size: 0.82rem; font-weight: 700; }
         .tag-correct { background: var(--right-soft); color: var(--right); }
         .tag-wrong { background: var(--wrong-soft); color: var(--wrong); }
@@ -584,6 +678,16 @@
             :root:not([data-text="normal"]) :is(#quiz-message, .quiz-nav) { order: 1; margin-top: 8px; }
             :root:not([data-text="normal"]) .ellie-help { order: 2; margin-top: 26px; }
             :root:not([data-text="normal"]) .setup-form { padding: 20px 18px; }
+            /* Leaderboard: the points go under the name, so names stay in one piece */
+            :root:not([data-text="normal"]) .board-row { flex-wrap: wrap; gap: 4px 8px; padding: 10px; }
+            :root:not([data-text="normal"]) .board-row .who-cell strong { font-size: 0.95rem; }
+            :root:not([data-text="normal"]) .board-row .emblem { width: 34px; height: 34px; }
+            :root:not([data-text="normal"]) .who-cell { flex: 1 1 calc(100% - 78px); }
+            :root:not([data-text="normal"]) .board-points { flex: 1 1 100%; text-align: left; padding-left: 78px; }
+            :root:not([data-text="normal"]) .board-points .small { display: inline; }
+            :root:not([data-text="normal"]) .board-card { padding-left: 14px; padding-right: 14px; }
+            :root:not([data-text="normal"]) .rank-side { flex-wrap: wrap; }
+            :root:not([data-text="normal"]) .rank-info { flex: 1 1 10rem; }
             :root:not([data-text="normal"]) .difficulty-help span { display: block; }
             :root:not([data-text="normal"]) .btn { padding-left: 16px; padding-right: 16px; }
             :root:not([data-text="normal"]) .quiz-nav .right { flex: 1 1 100%; flex-wrap: wrap; }
@@ -597,7 +701,8 @@
         @media (forced-colors: active) {
             .btn, .chip span, .answer-option, .option, .site-link, .tag, .pill, .appearance-choices button, .theme-switch button, .idea-chip { border: 1px solid; }
             .chip input:checked + span, .answer-option:has(input:checked), [aria-pressed="true"] { outline: 3px solid Highlight; }
-            .bar, .progress { border: 1px solid; }
+            .bar, .progress, .board-row, .week .dot, .board-tabs a, .ladder li { border: 1px solid; }
+            .board-row.me, .board-tabs a[aria-current="page"], .ladder li.here { outline: 3px solid Highlight; }
             .bar-fill, .progress span { background: Highlight; forced-color-adjust: none; }
         }
 
@@ -690,6 +795,7 @@
                 <a href="/" {% if request.path == "/" or request.path.startswith(("/notes", "/quiz", "/revise", "/submit-quiz")) %}aria-current="page"{% endif %}>Home</a>
                 <a href="/progress" {% if request.path == "/progress" %}aria-current="page"{% endif %}>Progress</a>
                 <a href="/history" {% if request.path.startswith("/history") %}aria-current="page"{% endif %}>History</a>
+                <a href="/leaderboard" {% if request.path == "/leaderboard" %}aria-current="page"{% endif %}>Leaderboard</a>
             </nav>
             {# Everyone has a profile badge: your initial when you're signed in, a person when you're a guest #}
             <details class="account{% if not account %} guest{% endif %}">
@@ -700,7 +806,7 @@
                 {% endif %}
                 <div class="account-menu">
                     <p class="who">{{ account.username if account else "Guest" }}</p>
-                    <p class="who-sub">{{ level_label or "No year group chosen yet" }}</p>
+                    <p class="who-sub">{{ level_label or "No year group chosen yet" }}{% if menu_rank %}<br>{{ ranks.emblem(menu_rank, 24) }} <strong>{{ menu_rank.name }}</strong>, {{ "{:,}".format(menu_rank.points) }} points{% endif %}</p>
                     {% if account %}
                     <a class="menu-link" href="/settings" {% if request.path == "/settings" %}aria-current="page"{% endif %}>Settings</a>
                     {% elif request.path not in ("/signin", "/signup", "/forgot") and not welcome %}
