@@ -1,0 +1,95 @@
+{% extends "base.html" %}
+
+{% block title %}Accessibility - Recall Rush{% endblock %}
+
+{% block head %}<link href="https://fonts.googleapis.com/css2?family=Lexend:wght@400;500;600;700&display=swap" rel="stylesheet">{% endblock %}
+
+{% block body_class %}quiet{% endblock %}
+
+{% macro choice(name, title, help) %}
+<fieldset class="choice-group" aria-describedby="help-{{ name }}">
+    <legend>{{ title }}</legend>
+    <p class="hint choice-help" id="help-{{ name }}">{{ help }}</p>
+    <div class="chips">
+        {% for key, label in options[name].items() %}
+        <label class="chip"><input type="radio" name="{{ name }}" value="{{ key }}" {% if access[name] == key %}checked{% endif %}><span {% if key == "easy" %}class="in-lexend"{% endif %}>{{ label }}</span></label>
+        {% endfor %}
+        <span class="saved-tick" aria-hidden="true" hidden>✓ Saved</span>
+    </div>
+</fieldset>
+{% endmacro %}
+
+{% block content %}
+<div class="auth settings">
+    <div class="auth-head settings-head">
+        <div>
+            <h1>Accessibility</h1>
+            <p>Make Recall Rush easier to see and read.</p>
+        </div>
+    </div>
+
+    <section class="card" aria-labelledby="choices-title">
+        <h2 id="choices-title">Your choices</h2>
+        <p class="muted">{% if account %}Saved to your account, so they follow you to your other devices.{% else %}Saved in this browser. <a href="/signup">Make an account</a> to use them on your other devices too.{% endif %}</p>
+        <form action="/accessibility" method="POST" id="access-form">
+            {{ choice("colours", "Colours", "Colour-blind friendly shows right answers in blue and wrong answers in orange.") }}
+            <div class="look">
+                <p class="option option-correct">A right answer <span aria-hidden="true">✓</span></p>
+                <p class="option option-wrong">A wrong answer <span aria-hidden="true">✗</span></p>
+            </div>
+            {{ choice("text", "Text size", "Large and Extra large make the words bigger on every page.") }}
+            {{ choice("motion", "Motion", "Reduce motion keeps Ellie and the buttons still.") }}
+            {{ choice("font", "Font", "Lexend has clear, wide letters. We add more space between words and lines too.") }}
+            <div class="actions">
+                <button type="submit" class="btn no-js-only">Save</button>
+                <button type="submit" class="btn btn-secondary btn-small" name="reset" value="yes" id="access-reset">Reset to normal</button>
+            </div>
+        </form>
+        <p class="saved-note" id="access-note" role="status">{% if done == "saved" %}Saved.{% elif done == "reset" %}Everything is back to normal.{% endif %}</p>
+    </section>
+
+    <section class="card">
+        <h2>Good to know</h2>
+        <ul class="plain-list">
+            <li>You can use Recall Rush with just a keyboard: Tab moves, arrow keys pick an answer, Enter presses a button.</li>
+            <li>Pages are labelled for screen readers.</li>
+            <li>Light and dark are in the profile menu at the top right{% if account %}, and in <a href="/settings#appearance">Settings</a>{% endif %}.</li>
+        </ul>
+    </section>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+    // Try a choice and see it straight away: change the page, then save in the background
+    (function () {
+        var form = document.getElementById("access-form"), note = document.getElementById("access-note");
+        var root = document.documentElement;
+        function save(message) {
+            fetch("/accessibility", { method: "POST", body: new FormData(form), headers: { "X-Requested-With": "fetch" } })
+                .then(function (r) { if (!r.ok || r.redirected) throw new Error("not saved"); note.textContent = message; })
+                .catch(function () { form.querySelectorAll(".saved-tick").forEach(function (t) { t.hidden = true; }); note.textContent = "That didn't save. Check your internet and try again."; });
+        }
+        function apply() {
+            ["colours", "text", "motion", "font"].forEach(function (name) {
+                var picked = form.querySelector("input[name=" + name + "]:checked");
+                if (picked) root.setAttribute("data-" + name, picked.value);
+            });
+        }
+        form.addEventListener("change", function (ev) {
+            apply();
+            var group = ev.target.closest("fieldset");
+            form.querySelectorAll(".saved-tick").forEach(function (t) { t.hidden = !group.contains(t); });
+            var legend = ev.target.closest("fieldset").querySelector("legend").textContent;
+            save("Saved. " + legend + ": " + ev.target.nextElementSibling.textContent + ".");
+        });
+        document.getElementById("access-reset").addEventListener("click", function (ev) {
+            ev.preventDefault();
+            form.querySelectorAll(".chips").forEach(function (group) { group.querySelector("input").checked = true; });
+            form.querySelectorAll(".saved-tick").forEach(function (t) { t.hidden = true; });
+            apply();
+            save("Everything is back to normal.");
+        });
+    })();
+</script>
+{% endblock %}

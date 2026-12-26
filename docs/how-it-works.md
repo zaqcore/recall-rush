@@ -136,7 +136,8 @@ Once people had accounts, they needed somewhere to manage them: change a passwor
 
 ### The fix
 
-- **The badge menu.** Tapping your initial opens a menu with your username and year group, **Settings**, **Light / Dark** and **Sign out**. Light / Dark moved into the menu, so the top bar is tidier. Guests have no badge, so they keep the switch in the top bar.
+- **The badge menu.** Tapping your initial opens a menu with your username and year group, **Settings**, **Light / Dark** and **Sign out**. Light / Dark moved into the menu, so the top bar is tidier. Guests have a badge too: a person icon that opens a menu with **Create account**, **Sign in**, **Accessibility** and **Light / Dark**. No account row is made for a guest. The menu simply gives a face to the private id every browser already has, and that work moves into a real account if they make one.
+- **The welcome screen every time you open the site.** Anyone who isn't signed in chooses again (Create account, Sign in or Try without an account) whenever they arrive: typing the address, a bookmark or a link from another site. Clicking Home or refreshing while revising doesn't ask again. The browser tells the server which it was, in a header called `Sec-Fetch-Site`. Notes and scores are kept either way.
 - **The Settings page** (`settings.html`) has four cards:
   - **About you:** year group and how you like to learn. It's the same card as on Home (`_about_you.html`), so it's written once and used twice.
   - **Change password:** your current password, then the new one twice.
@@ -177,8 +178,8 @@ The first screen led with "Try without an account", so a visitor's first choice 
 
 - **A design critic.** A separate AI agent, which hadn't seen the pages being made, marked screenshots of every page (laptop and phone, light and dark) against a written brief: one main action per screen, orange only for rewards, nothing covering text, everything usable on a phone. Round 1 gave the welcome screen 5/10. After the fixes, round 2 gave it 7.5/10, and its new findings were fixed too.
 - **Welcome:** **Create account** and **Sign in** come first. "Just want a look first? Try without an account" sits under them as a quiet link. Below that are **How it works** (three steps) and **Why make an account?**
-- **Doodles down the sides.** Faint line drawings of revision things (pencils, notebooks, books, rulers, calculators, lightbulbs) fill the empty space on wide screens. They never sit behind the page's column. They are fainter on quiz and form pages so nothing distracts you, and they fade out near the header, the footer and the screen edge. Phones have no side space, so they show none.
-- **Home:** a short greeting, then **Last quiz** (with See result and Review notes) once you've taken one, then Add your notes, then About you. On phones the upload area is a short **Choose a file** button, and Make revision notes is full width.
+- **Doodles down the sides.** Faint line drawings of revision things (pencils, notebooks, books, rulers, calculators, lightbulbs) fill the empty space on wide screens. They never sit behind the page's column. They are fainter on quiz and form pages so nothing distracts you, and they fade out near the header, the footer and the screen edge. Smaller laptops show one column of them on each side, and phones have no side space, so they show none.
+- **Home:** a short greeting, then **Last quiz** (with See result and Review notes) once you've taken one, then About you (so you pick your year group first), then Add your notes. On phones the upload area is a short **Choose a file** button, and Make revision notes is full width.
 - **Score page:** what to revise and how you did by topic come first, then the buttons, then your answers. Wrong answers stay open; right ones fold up behind a **Why** button.
 - **Smaller things:** a footer on every page; dates like "24 Dec 2026, 9:20pm"; History rows with an arrow and a green or yellow score; the Erase buttons are now quiet red text with a bin; Leave quiz is a quiet link; Settings has **Appearance** (Same as my device, Light or Dark).
 
@@ -207,3 +208,43 @@ Two new test files: 49 checks on the pages themselves (order of things on each p
 
 > "I had a separate AI agent critique screenshots of every page against a written brief, so the work wasn't marking itself. It scored the welcome screen 5 out of 10, I fixed what it found, and a second pass scored it 7.5. The side doodles are one SVG tile shown on two CSS layers with masks, so they never sit behind the content and don't appear on phones."
 
+## Stage 5: accessibility (December 2026)
+
+### The problem
+
+Some people couldn't use Recall Rush as well as others. For someone with green colour blindness, the dark theme's "Correct" and "Wrong" colours were almost identical. A screen reader said nothing when the quiz moved to the next question, and the score page had no main heading.
+
+### The fix
+
+- **The Accessibility page** (in the badge menu at the top right, Settings and the footer), open to guests too:
+  - **Colours:** right and wrong become blue and orange. Ticks, crosses and words are always there as well, so nothing depends on colour alone.
+  - **Text size:** Large (20% bigger) and Extra large (40% bigger).
+  - **Motion:** Reduce motion keeps Ellie and the buttons still, even if the device isn't set that way.
+  - **Font:** Lexend, with more space between words and lines. Research doesn't show one font fixes dyslexia, and spacing seems to matter more than letter shapes, so it's a choice, not a promise.
+- **Better for everyone, with nothing to turn on:** a "Skip to the main part" link for keyboards, darker edges on boxes you type in, a "To revise" label on weak topics, headings in the right order, and spoken updates when a file is chosen, a question changes or Ellie is busy.
+
+### How the code does it
+
+- `accessibility.py` keeps a list of allowed choices. Anything not on the list is thrown away, so nothing a visitor types can get into the page.
+- The choices live in the signed cookie and are written onto the `<html>` tag by the server (`data-text="large"`), so the page never flashes from one look to the other. The CSS reacts to those labels.
+- Almost every size is in `rem`, which means "compared with the page's base size". Changing that one number grows everything.
+- With an account, the choices are saved in `accounts.access`. Signing out puts the browser back to normal, for shared computers.
+- The colours were picked with maths: a published model turns each colour into what someone with colour blindness sees, and then the difference is measured. In the dark theme with green-blindness, right and wrong went from a difference of 3 (nearly the same) to 81.
+
+### How it was tested
+
+axe, a widely used accessibility checker, ran on 25 pages in 6 set-ups: laptop and phone, light and dark, with everything off and everything on, down to a 320px phone. Other checks do a whole quiz using only the keyboard, and look for words cut off or pages that scroll sideways. A checker can't find everything, so trying it with a real screen reader (such as NVDA, free on Windows) is still worth doing.
+
+### Words worth knowing
+
+| Word | What it means here |
+| --- | --- |
+| WCAG | The international rules for accessible websites. AA is the level most sites aim for |
+| Screen reader | Software that reads the page out loud for people who can't see it |
+| Live region | A part of the page a screen reader reads out when its words change |
+| Contrast ratio | How different text is from its background. Normal text needs at least 4.5 to 1 |
+| rem | A size compared with the page's base text size, so everything can grow together |
+
+### If someone asks you about it
+
+> "I measured my colours with a colour-blindness model and found that right and wrong looked nearly identical in dark mode for someone with green-blindness, so I added a blue and orange set. Choices are checked against an allowed list and rendered by the server, so there's no flash. I ran axe on every page and a keyboard-only quiz, but automatic tools don't catch everything, so I'd test with real users next."

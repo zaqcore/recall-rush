@@ -20,7 +20,7 @@
 <div class="quiz-head">
     <div>
         <p class="eyebrow">{{ topic }}</p>
-        <h1 id="quiz-title">Question <span id="q-now">1</span> of {{ questions | length }}</h1>
+        <h1 id="quiz-title" tabindex="-1">Question <span id="q-now">1</span> of {{ questions | length }}</h1>
     </div>
     {% if difficulty_label %}<span class="pill">{{ difficulty_label }}</span>{% endif %}
 </div>
@@ -92,8 +92,10 @@
     }
     function answered(n) { return !!questions[n].querySelector("input:checked"); }
 
-    prev.addEventListener("click", function () { show(now - 1); });
-    next.addEventListener("click", function () { show(now + 1); window.scrollTo(0, 0); });
+    // Move to the "Question 2 of 5" title, so screen readers say it and Tab carries on from there
+    function go(i) { show(i); window.scrollTo(0, 0); document.getElementById("quiz-title").focus({ preventScroll: true }); }
+    prev.addEventListener("click", function () { go(now - 1); });
+    next.addEventListener("click", function () { go(now + 1); });
     show(0);
 
     form.addEventListener("submit", function (event) {
@@ -103,6 +105,7 @@
                 event.preventDefault();
                 show(n);
                 message.textContent = "Pick an answer for question " + (n + 1) + " first.";
+                questions[n].querySelector("input").focus();
                 return;
             }
         }

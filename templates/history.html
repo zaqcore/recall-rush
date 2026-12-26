@@ -20,11 +20,11 @@
     <a class="attempt-link" href="/history/{{ a['id'] }}">
         <div class="card attempt">
             <div class="attempt-info">
-                <h3>{{ a["topic"] }}</h3>
+                <h2>{{ a["topic"] }}</h2>
                 <p>{{ a["taken_at"] | when }}{% if a["difficulty"] %} · {{ difficulties[a["difficulty"]] }}{% endif %}</p>
             </div>
             {% set pct = (a["score"] / a["total"] * 100) if a["total"] else 0 %}
-            <div class="attempt-score {{ 'good' if pct >= 80 else ('low' if pct < 60 else '') }}">{{ a["score"] }}/{{ a["total"] }}</div>
+            <div class="attempt-score {{ 'good' if pct >= 80 else ('low' if pct < 60 else '') }}"><span class="sr-only">Score: </span>{{ a["score"] }}/{{ a["total"] }}</div>
             <span class="attempt-go">{{ icons.icon("chevron-right", 22) }}</span>
         </div>
     </a>

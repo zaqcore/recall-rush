@@ -20,6 +20,7 @@ from database import DATABASE, close_open_dbs, get_db, using_postgres
 from pptx import Presentation
 
 load_dotenv()
+import accessibility
 import accounts   # after load_dotenv, so it can read the bot-check keys from .env
 
 ONLINE = os.getenv("RENDER") == "true"   # Render sets this on its servers
@@ -41,6 +42,7 @@ app.config.update(
     SESSION_COOKIE_SECURE=ONLINE,     # online it only travels over https
 )
 app.register_blueprint(accounts.bp)
+app.register_blueprint(accessibility.bp)
 
 API_KEY = os.getenv("GROQ_API_KEY")
 API_URL = "https://api.groq.com/openai/v1/chat/completions"

@@ -11,7 +11,7 @@
 {% macro question(erase, in_popup=false) %}
 <div class="erase-box">
     {{ e.ellie("erase", 130, "Ellie nervously holding a big eraser") }}
-    <h2 id="erase-{{ erase.what }}-title">{{ erase.title }}</h2>
+    <{{ "h2" if in_popup else "h1" }} id="erase-{{ erase.what }}-title">{{ erase.title }}</{{ "h2" if in_popup else "h1" }}>
     <p>{{ erase.text }}</p>
     <p class="erase-warn">This can't be undone.</p>
     <form method="post" action="/erase/{{ erase.what }}" class="erase-actions">

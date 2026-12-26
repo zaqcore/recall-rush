@@ -40,6 +40,8 @@
 </section>
 {% endif %}
 
+{% include "_about_you.html" %}
+
 <section class="card">
     <h2>Add your notes</h2>
     <p class="muted">Paste text or upload a file. Ellie turns it into simple revision notes, then quizzes you on them.</p>
@@ -52,7 +54,7 @@
             </div>
             <div>
                 <span class="field-label">Or upload a file</span>
-                <div id="drop-zone" role="button" tabindex="0" aria-label="Choose a file to upload">
+                <div id="drop-zone" role="button" tabindex="0">
                     <p class="drop-wide"><strong>Drop a file here</strong></p>
                     <p class="small drop-wide">or click to choose one</p>
                     <p class="drop-narrow"><strong>Choose a file</strong></p>
@@ -63,12 +65,11 @@
                 <input type="file" name="file_input" id="file-input" accept=".pdf,.pptx,.docx,.txt" hidden>
             </div>
         </div>
-        <p id="error-message" class="field-error"></p>
+        <p id="error-message" class="field-error" role="alert"></p>
+        <p class="sr-only" role="status" id="file-status"></p>
         <button type="submit" class="btn" id="make-notes" data-label="Make revision notes">Make revision notes</button>
     </form>
 </section>
-
-{% include "_about_you.html" %}
 {% endblock %}
 
 {% block scripts %}
@@ -85,6 +86,7 @@
         if (allowedExtensions.some((ext) => name.endsWith(ext))) {
             errorMessage.textContent = "";
             fileName.textContent = "Selected: " + file.name;
+            document.getElementById("file-status").textContent = "Selected: " + file.name;
             return true;
         }
         fileInput.value = "";

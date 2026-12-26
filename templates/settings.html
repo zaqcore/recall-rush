@@ -30,6 +30,12 @@
         </div>
     </section>
 
+    <section class="card" id="accessibility">
+        <h2>Accessibility</h2>
+        <p class="muted">Colour-blind friendly colours, bigger text, less motion and an easy-read font.{% if access_on %} {{ access_on | length }} {{ 'option is' if access_on | length == 1 else 'options are' }} on.{% endif %}</p>
+        <div class="actions"><a class="btn btn-secondary" href="/accessibility">Accessibility options</a></div>
+    </section>
+
     <section class="card" id="password">
         <h2>Change password</h2>
         {% if errors.password %}<p class="error-box" role="alert">{{ errors.password }}</p>{% endif %}

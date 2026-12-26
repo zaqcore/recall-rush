@@ -94,6 +94,8 @@ ADDED_COLUMNS = [
     ("accounts", "name_flag", "TEXT"),
     # Goes up by one when the password changes, which signs out every other device
     ("accounts", "session_gen", "INTEGER"),
+    # Accessibility choices (colours, text size, motion, font), so they follow you between devices
+    ("accounts", "access", "TEXT"),
 ]
 
 # Lookups the app does on every page, so Postgres doesn't read whole tables.

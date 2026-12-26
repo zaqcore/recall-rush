@@ -4,17 +4,29 @@
 {% block title %}Marking your answers - Recall Rush{% endblock %}
 
 {% block head %}
-<meta http-equiv="refresh" content="2">
+<noscript><meta http-equiv="refresh" content="4"></noscript>
 {% endblock %}
 
 {% block body_class %}quiet{% endblock %}
 
 {% block content %}
-<section class="card empty-state">
+<section class="card empty-state" id="still-marking">
     {{ e.ellie("mark", 130) }}
     <div>
         <h1 style="font-size: 2rem;">Ellie is marking your answers...</h1>
         <p>You've already handed this quiz in, so your answers are locked. Your result will appear here in a moment.</p>
     </div>
 </section>
+{% endblock %}
+
+{% block scripts %}
+<script>
+    // Look for the result quietly, and only change the page once it's ready. (Reloading every
+    // couple of seconds would make a screen reader start the page again each time.)
+    setInterval(function () {
+        fetch(location.href).then(function (r) { return r.text().then(function (html) {
+            if (r.ok && html.indexOf('id="still-marking"') === -1) location.replace(r.url);
+        }); }).catch(function () {});
+    }, 2000);
+</script>
 {% endblock %}

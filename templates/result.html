@@ -25,9 +25,9 @@
         </div>
         {{ e.ellie("happy", 96) }}
     </div>
-    <p class="hint">Tap or click inside the notes to edit them or add your own. Your changes last until you leave this page.</p>
+    <p class="hint" id="edit-hint">Tap or click inside the notes to edit them or add your own. Your changes last until you leave this page.</p>
 
-    <div class="card notes-box" contenteditable="true">{{ revision_html | safe }}</div>
+    <div class="card notes-box" contenteditable="true" role="region" aria-label="Your notes" aria-describedby="edit-hint">{{ revision_html | safe }}</div>
 
     <div class="actions">
         {{ qs.quiz_setup(setup, "Test me on this") }}

@@ -17,7 +17,7 @@
         {% if perfect %}<span class="pill pill-reward">Perfect score!</span>
         {% elif mood == "encourage" %}<span class="pill">Keep going!</span>
         {% else %}<span class="pill">Nice work!</span>{% endif %}
-        <p class="score">{{ score }} / {{ total }}</p>
+        <h1 class="score"><span class="sr-only">Your score: {{ score }} out of {{ total }}</span><span aria-hidden="true">{{ score }} / {{ total }}</span></h1>
         <p class="score-line">
             {% if perfect %}Every answer right. Ellie is doing a happy dance!
             {% elif mood == "encourage" %}Every attempt helps. Look at the topics below, then give it another go.
@@ -49,7 +49,7 @@
         {%- if l.type == 'video' %} <small>(video)</small>
         {%- elif l.url.lower().endswith('.pdf') %} <small>(PDF)</small>
         {%- elif l.type == 'practice' %} <small>(practice)</small>
-        {%- endif %}</a>
+        {%- endif %}<span class="sr-only"> (opens in a new tab)</span></a>
     {% endfor %}
     {% if not links %}
     <span class="links-none">No checked websites found for this topic yet.</span>
@@ -90,7 +90,7 @@
     {% for t in breakdown %}
     <div class="topic-row {{ 'weak' if t.weak }}">
         <div class="row-head">
-            <strong>{{ t.topic }}</strong>
+            <strong>{{ t.topic }}{% if t.weak %} <span class="tag tag-revise">To revise</span>{% endif %}</strong>
             <span class="row-score">{{ t.correct }}/{{ t.total }} ({{ t.percentage }}%)</span>
         </div>
         <div class="bar"><div class="bar-fill" style="width: {{ t.percentage }}%"></div></div>
@@ -119,8 +119,8 @@
         {% set letter = option[0] %}
         <p class="option {{ 'option-correct' if letter == r.correct_answer else ('option-wrong' if letter == r.user_answer and not r.is_correct else '') }}">
             {{ option | code }}
-            {% if letter == r.correct_answer %} ✓{% endif %}
-            {% if letter == r.user_answer and not r.is_correct %} ✗ <span class="small">(your answer)</span>{% endif %}
+            {% if letter == r.correct_answer %} <span aria-hidden="true">✓</span><span class="sr-only">(correct answer)</span>{% endif %}
+            {% if letter == r.user_answer and not r.is_correct %} <span aria-hidden="true">✗</span> <span class="small">(your answer)</span>{% endif %}
         </p>
         {% endfor %}
     {% else %}

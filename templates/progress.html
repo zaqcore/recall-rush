@@ -25,7 +25,7 @@
     {% for t in progress %}
     <div class="topic-row {{ 'weak' if t.weak }}">
         <div class="row-head">
-            <strong>{{ t.topic }}{% if t.needs_more %} <span class="needs-more">· answer more questions to rate this</span>{% endif %}</strong>
+            <strong>{{ t.topic }}{% if t.weak %} <span class="tag tag-revise">To revise</span>{% endif %}{% if t.needs_more %} <span class="needs-more">· answer more questions to rate this</span>{% endif %}</strong>
             <span class="row-score">{{ t.correct }}/{{ t.total }} ({{ t.percentage }}%)</span>
         </div>
         <div class="bar"><div class="bar-fill" style="width: {{ t.percentage }}%"></div></div>

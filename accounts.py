@@ -31,6 +31,7 @@ import requests
 from flask import Blueprint, current_app, jsonify, make_response, redirect, render_template, request, session
 from werkzeug.security import check_password_hash, generate_password_hash
 
+import accessibility
 import moderation
 import usernames
 from database import get_db
@@ -58,7 +59,7 @@ OWNED_TABLES = ("notes", "quiz_attempts", "quizzes")
 NAME_TRIES = 5            # AI-checked usernames per browser...
 NAME_TRY_MINUTES = 10     # ...in this many minutes, so nobody can use up the AI's small limit
 # Pages a signed-in user can still open while their name must change
-OPEN_PATHS = ("/choose-username", "/signout", "/privacy", "/username-check", "/username-ideas", "/favicon", "/static")
+OPEN_PATHS = ("/accessibility", "/choose-username", "/signout", "/privacy", "/username-check", "/username-ideas", "/favicon", "/static")
 # Names still waiting for the AI are checked again in the background, one at a time
 RECHECKS = ThreadPoolExecutor(max_workers=1)
 
@@ -82,8 +83,18 @@ def guest_chosen():
 
 
 def needs_welcome():
-    """The home page asks visitors to sign in, make an account or try it without one."""
-    return not signed_in() and not guest_chosen()
+    """The home page asks visitors to sign in, make an account or try it without one.
+
+    Anyone not signed in is asked every time they open the site: typed in, from a bookmark or
+    from another website. Clicking Home or refreshing while they revise doesn't ask again.
+    The browser says which it was in Sec-Fetch-Site ("same-origin" = from one of our own pages);
+    very old browsers don't send it, so there the choice simply lasts GUEST_HOURS.
+    """
+    if signed_in():
+        return False
+    if request.headers.get("Sec-Fetch-Site", "same-origin") != "same-origin":
+        session.pop("guest_until", None)      # just arrived: ask again (their notes and scores stay)
+    return not guest_chosen()
 
 
 def template_values():
@@ -251,12 +262,15 @@ def refresh_account():
         return session.get("name_status") or "pending"
     session["account_seen_at"] = now()
     db = get_db()
-    row = db.execute("SELECT username, name_status, name_checked_at, session_gen FROM accounts WHERE id = ?",
+    row = db.execute("SELECT username, name_status, name_checked_at, session_gen, access FROM accounts WHERE id = ?",
                      (session["account_id"],)).fetchone()
     if not row or (row["session_gen"] or 0) != session.get("gen", 0):
         db.close()   # removed, or its password changed somewhere else: carry on as a guest
         sign_out_here()
         return None
+    saved = accessibility.from_text(row["access"])
+    if saved is not None:
+        session["access"] = saved   # changed on another device
     status = row["name_status"] or "pending"
     if status == "pending" and (row["name_checked_at"] or "") < ago(minutes=10):
         db.execute("UPDATE accounts SET name_checked_at = ? WHERE id = ?", (now(), session["account_id"]))
@@ -291,6 +305,7 @@ def account_guard():
 def start_session(account):
     """Remember who's signed in. The session is started fresh so no old guest state leaks in."""
     keep = {k: session[k] for k in ("style", "device") if k in session}
+    guest_choices = session.get("access")
     session.clear()
     session.update(keep)
     session.permanent = True
@@ -302,6 +317,7 @@ def start_session(account):
     session["account_seen_at"] = now()
     if account["year_group"]:
         session["level"] = account["year_group"]
+    accessibility.on_sign_in(account, guest_choices)
 
 
 # ---------------------------------------------------------------- pages
