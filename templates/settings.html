@@ -53,8 +53,9 @@
             </div>
             <div class="field">
                 <label class="field-label" for="pw-new">New password</label>
-                <input class="text-input" type="password" id="pw-new" name="password" required minlength="8" maxlength="128" autocomplete="new-password" aria-describedby="pw-hint">
-                <p class="hint" id="pw-hint">At least 8 characters. Any other phone or computer signed in to your account will be signed out.</p>
+                <input class="text-input" type="password" id="pw-new" name="password" required minlength="8" maxlength="128" autocomplete="new-password" aria-describedby="pw-new-rules pw-new-tip pw-hint">
+                {% with field = "pw-new" %}{% include "_password_rules.html" %}{% endwith %}
+                <p class="hint" id="pw-hint">Any other phone or computer signed in to your account will be signed out.</p>
             </div>
             <div class="field">
                 <label class="field-label" for="pw-confirm">Type it again</label>
@@ -107,6 +108,7 @@
 {% endblock %}
 
 {% block scripts %}
+{% include "_password_script.html" %}
 <script>
     // Delete account: check a password was typed, then ask "Are you sure?" in a pop-up.
     // Without pop-up support, the form opens the same question as a page instead.

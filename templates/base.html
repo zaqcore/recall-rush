@@ -283,6 +283,11 @@
         .field-row { display: flex; gap: 10px; align-items: center; }
         .field-row .text-input { flex: 1; min-width: 0; }
         .field-row .btn { flex-shrink: 0; margin-bottom: 0; }
+        .pw-rules { list-style: none; margin: 10px 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: 4px 18px; color: var(--muted); font-size: 0.9rem; }
+        .pw-rules li { display: flex; align-items: center; gap: 7px; }
+        .pw-rules li::before { content: ""; flex: none; box-sizing: border-box; width: 1.1em; height: 1.1em; border: 2px solid currentColor; border-radius: 50%; }
+        .pw-rules li.met { color: var(--right); font-weight: 600; }
+        .pw-rules li.met::before { content: "\2713"; border: 0; font-weight: 800; line-height: 1.1em; text-align: center; }
         .name-check { margin: 8px 0 0; font-size: 0.92rem; font-weight: 600; min-height: 1.4em; }
         .name-check.good { color: var(--right); }
         .name-check.bad { color: var(--wrong); }

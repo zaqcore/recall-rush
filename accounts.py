@@ -33,6 +33,7 @@ from werkzeug.security import check_password_hash, generate_password_hash
 
 import accessibility
 import moderation
+import passwords
 import usernames
 from database import get_db
 
@@ -44,9 +45,6 @@ CONNECTION_LIMIT = 20          # wrong tries from one internet connection in 15 
 SIGNUPS_PER_DEVICE = 3         # new accounts per browser per day
 SIGNUPS_PER_CONNECTION = 20    # per internet connection per day (a school shares one)
 GUEST_HOURS = 12               # "Try without an account" lasts this long, then we ask again
-MIN_PASSWORD = 8
-COMMON_PASSWORDS = {"password", "password1", "12345678", "123456789", "1234567890", "qwerty123",
-                    "qwertyuiop", "iloveyou", "11111111", "abcd1234", "recallrush", "letmein1"}
 CODE_LETTERS = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"   # no 0/O or 1/I to mix up
 
 TURNSTILE_URL = "https://challenges.cloudflare.com/turnstile/v0/siteverify"
@@ -157,15 +155,8 @@ def tidy_code(code):
 
 
 def password_problem(password, confirm, username):
-    if len(password) < MIN_PASSWORD:
-        return f"Passwords need at least {MIN_PASSWORD} characters."
-    if len(password) > 128:
-        return "That password is too long."
-    if password != confirm:
-        return "The two passwords don't match."
-    if password.lower() in COMMON_PASSWORDS or password.lower() == username.lower():
-        return "That password is too easy to guess. Try a few words together, like OtterLovesMaths7."
-    return None
+    """The rules are in passwords.py. Only new passwords are checked, so old ones still sign in."""
+    return passwords.problem(password, username) or (None if password == confirm else "The two passwords don't match.")
 
 
 def human_check_passed():

@@ -31,7 +31,8 @@
         </div>
         <div class="field">
             <label class="field-label" for="password">New password</label>
-            <input class="text-input" type="password" id="password" name="password" required minlength="8" maxlength="128" autocomplete="new-password">
+            <input class="text-input" type="password" id="password" name="password" required minlength="8" maxlength="128" autocomplete="new-password" aria-describedby="password-rules password-tip">
+            {% with field = "password" %}{% include "_password_rules.html" %}{% endwith %}
         </div>
         <div class="field">
             <label class="field-label" for="confirm">Type it again</label>
@@ -47,4 +48,8 @@
         <p><a href="/signin">Back to sign in</a></p>
     </div>
 </section>
+{% endblock %}
+
+{% block scripts %}
+{% include "_password_script.html" %}
 {% endblock %}

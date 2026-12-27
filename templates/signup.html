@@ -48,10 +48,10 @@
             <label class="field-label" for="password">Password</label>
             <div class="field-row">
                 <input class="text-input" type="password" id="password" name="password" required minlength="8" maxlength="128"
-                       autocomplete="new-password" aria-describedby="password-hint">
+                       autocomplete="new-password" aria-describedby="password-rules password-tip">
                 <button type="button" class="btn btn-secondary btn-small" data-show="password" hidden>Show</button>
             </div>
-            <p class="hint" id="password-hint">At least 8 characters. A few words together, like OtterLovesMaths7, are easy to remember and hard to guess.</p>
+            {% with field = "password" %}{% include "_password_rules.html" %}{% endwith %}
         </div>
 
         <div class="field">
@@ -79,6 +79,7 @@
 
 {% block scripts %}
 {% include "_username_script.html" %}
+{% include "_password_script.html" %}
 <script>
     (function () {
         function say(el, text, good) {
@@ -110,7 +111,7 @@
             var form = ev.target, first = form.querySelector("input[name=year_group]"), name = form.username.value.trim();
             var problem = !form.querySelector("input[name=year_group]:checked") ? ["Choose your year group.", first]
                 : name.length < 3 ? ["Choose a username with at least 3 characters.", form.username]
-                : password.value.length < 8 ? ["Passwords need at least 8 characters.", password]
+                : passwordProblem(password.value) ? [passwordProblem(password.value), password]
                 : password.value !== confirm.value ? ["The two passwords don't match.", confirm] : null;
             var box = document.getElementById("form-problem");
             box.hidden = !problem;
