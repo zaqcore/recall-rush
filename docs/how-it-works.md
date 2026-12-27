@@ -306,3 +306,26 @@ After Stage 6 went live, **Suggest one** worked once or twice and then the whole
 - **What changed in testing:** there's now a test that starts the app exactly as Render does, cuts the database connection, and checks every page still answers.
 
 > "My tests passed but the live site froze, because I was testing with a different start command from my host. I reproduced it locally by using the same one and cutting the connection, fixed it, and added that as a permanent test."
+
+---
+
+## The bug hunt (27 December 2026)
+
+After the freeze, every line of code was read again and the site was used like a student would use it, including the silly things: double clicks, refreshing halfway, locked files, pasting nothing.
+
+| What was wrong | What happens now |
+| --- | --- |
+| Notes containing HTML, like `<h1>`, were treated as real page code. A file could even have hidden a script in them. | Only a short list of safe tags is allowed. Everything else shows as ordinary text (`clean_notes` in `app.py`). |
+| Refreshing in the middle of a quiz lost every answer. | Answers are kept in that tab until you hand in. |
+| Refreshing your new notes asked the AI to write them again, and coming back to an old tab showed "Method Not Allowed". | Notes have their own address straight away, and wrong turns take you somewhere useful. |
+| Tables in Word and PowerPoint files were skipped, and a slideshow of pictures made invented notes. | Tables and grouped shapes are read, and a file with no words says so. |
+| Some PDFs contain a hidden character that the online database refuses. | It's removed first. |
+| Very long notes were cut without saying so. | The page tells you only the first part was used. |
+| A quiz could be marked as handed in but never saved, and wait for ever. | Handing in, the result and the points are saved together, or not at all. |
+| Double-clicking Create account could say your own new name was taken. | Every form is sent once. |
+| Error messages could show technical details. | Clear words on the page, details only in the log. |
+| Times would have been an hour out in summer. | Always UK time. |
+
+### If someone asks you about it
+
+> "The tests passed, but real use found problems, so I added a different kind of test: one that starts the site exactly like my host does and goes through a whole evening as a careless student. The most important find was that notes about HTML ran as HTML, which is a cross-site scripting hole. I fixed it with an allow-list."

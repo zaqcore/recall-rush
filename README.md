@@ -162,7 +162,6 @@ templates/
   index.html            home: year group, learning style, add notes
   result.html           revision notes
   quiz.html             the quiz
-  marking.html          shown while a handed-in quiz is being marked
   score.html            results after a quiz
   progress.html         every topic, weakest first
   leaderboard.html      the weekly leaderboard

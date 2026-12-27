@@ -6,6 +6,7 @@ import secrets
 import time
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta
+from html.parser import HTMLParser
 from urllib.parse import quote_plus, urlparse
 
 import docx
@@ -41,6 +42,11 @@ app.config.update(
     SESSION_COOKIE_HTTPONLY=True,     # page scripts can't read the sign-in cookie
     SESSION_COOKIE_SAMESITE="Lax",    # other websites can't send forms with it
     SESSION_COOKIE_SECURE=ONLINE,     # online it only travels over https
+    # Only send the cookie when something in it changed. Otherwise a slow answer from an older
+    # page could arrive late and put back the old cookie, signing you out.
+    SESSION_REFRESH_EACH_REQUEST=False,
+    MAX_CONTENT_LENGTH=20 * 1024 * 1024,        # uploads up to 20 MB, so one file can't use up the server
+    MAX_FORM_MEMORY_SIZE=5 * 1024 * 1024,       # pasted text
 )
 app.register_blueprint(accounts.bp)
 app.register_blueprint(accessibility.bp)
@@ -186,6 +192,10 @@ STRETCH_LEVEL = {"ks3": "gcse", "gcse": "alevel", "alevel": "uni", "uni": "aleve
 CHECK_HEADERS = {"User-Agent": "Mozilla/5.0 (compatible; RevisionToolLinkCheck/1.0)"}
 
 
+class FileProblem(Exception):
+    """An upload we can't use. The message is safe to show to the user."""
+
+
 class AIBusyError(Exception):
     """The free AI limit was hit. The message is safe to show to the user."""
 
@@ -206,7 +216,8 @@ def ensure_visitor():
     if "uid" not in session:
         session.permanent = True
         session["uid"] = secrets.token_hex(16)
-        claim_unowned_data(session["uid"])
+        if not using_postgres():   # only an old laptop file can have notes with no owner
+            claim_unowned_data(session["uid"])
 
 
 def current_user():
@@ -292,6 +303,62 @@ def get_topic_list(revision_html):
         if name and name not in topics:
             topics.append(name)
     return topics
+
+
+class NotesCleaner(HTMLParser):
+    """Keeps the few tags revision notes need and shows anything else as ordinary text. So notes
+    about HTML can say <h1> without breaking the page, and nobody can hide a script in a file."""
+    KEEP = {"h2", "h3", "h4", "p", "ul", "ol", "li", "strong", "em", "code", "pre", "br", "hr", "blockquote",
+            "table", "thead", "tbody", "tr", "th", "td"}
+
+    def __init__(self):
+        super().__init__(convert_charrefs=False)
+        self.out = []
+
+    def handle_starttag(self, tag, attrs):
+        self.out.append(f"<{tag}>" if tag in self.KEEP else html.escape(self.get_starttag_text() or "", quote=False))
+
+    def handle_startendtag(self, tag, attrs):
+        self.handle_starttag(tag, attrs)
+
+    def handle_endtag(self, tag):
+        self.out.append(f"</{tag}>" if tag in self.KEEP else f"&lt;/{html.escape(tag)}&gt;")
+
+    def handle_data(self, data):
+        self.out.append(data.replace("<", "&lt;").replace(">", "&gt;"))
+
+    def handle_entityref(self, name):
+        self.out.append(f"&{name};")
+
+    def handle_charref(self, name):
+        self.out.append(f"&#{name};")
+
+    def handle_comment(self, data):
+        self.out.append(html.escape(f"<!--{data}-->", quote=False))
+
+    def handle_decl(self, decl):
+        self.out.append(html.escape(f"<!{decl}>", quote=False))
+
+    def handle_pi(self, data):
+        self.out.append(html.escape(f"<?{data}>", quote=False))
+
+
+def clean_notes(notes_html):
+    cleaner = NotesCleaner()
+    cleaner.feed(notes_html)
+    cleaner.close()
+    return "".join(cleaner.out)
+
+
+def notes_to_html(text):
+    """Turn the AI's notes (## headings, **bold**, - bullets) into HTML. Any HTML the AI writes is
+    shown as text, and links and pictures are left as they are: Ellie adds her own checked links."""
+    md = markdown.Markdown(extensions=["tables"])
+    md.preprocessors.deregister("html_block")
+    for name in ("html", "link", "image_link", "image_reference", "reference", "short_reference",
+                 "short_image_ref", "autolink", "automail"):
+        md.inlinePatterns.deregister(name, strict=False)
+    return clean_notes(md.convert(text))
 
 
 def notes_as_text(revision_html):
@@ -439,7 +506,10 @@ def friendly_error(err):
         return f"The AI service had a problem (error {err.response.status_code}). Please try again."
     if isinstance(err, requests.exceptions.RequestException):
         return "Couldn't reach the AI service. Check your internet connection and try again."
-    return f"Something went wrong: {err}"
+    if isinstance(err, FileProblem):
+        return str(err)
+    print(f"Unexpected problem: {type(err).__name__}: {err}", flush=True)   # the details are for the log only
+    return "Something went wrong on our side. Please try again in a moment."
 
 
 def get_revision_material(text):
@@ -527,7 +597,7 @@ def get_quiz_questions(text, topics, num_questions, difficulty):
 
 
 QUESTION_LINE = re.compile(r"^\**\s*Q(\d+)\s*[:.)]\s*\**\s*(.+)$", re.IGNORECASE)
-OPTION_LINE = re.compile(r"^\**\s*([A-D])\s*\)\s*(.+)$")
+OPTION_LINE = re.compile(r"^[-*\s]*\(?([A-D])\**\s*[).:]\**\s*(.+)$")
 
 
 def parse_quiz(raw_text, topics, limit=None):
@@ -1069,34 +1139,99 @@ def add_topic_details(breakdown, links, tips):
 
 # ---------------------------------------------------------------- files
 
+def word_text(file):
+    """Paragraphs and tables, in the order they appear."""
+    document = docx.Document(file.stream)
+    lines = []
+    for block in document.iter_inner_content():
+        if hasattr(block, "rows"):
+            lines += table_lines(block)
+        else:
+            lines.append(block.text)
+    return "\n".join(lines)
+
+
+def table_lines(table):
+    """Each row as one line, like: Term: Meaning"""
+    lines = []
+    for row in table.rows:
+        cells = []
+        for cell in row.cells:
+            text = " ".join(cell.text.split())
+            if text and (not cells or cells[-1] != text):   # joined-up cells repeat their text
+                cells.append(text)
+        if cells:
+            lines.append(": ".join(cells))
+    return lines
+
+
+def shape_lines(shapes):
+    """Text boxes, tables and groups of shapes on a slide."""
+    lines = []
+    for shape in shapes:
+        if hasattr(shape, "shapes"):          # shapes grouped together
+            lines += shape_lines(shape.shapes)
+        elif getattr(shape, "has_table", False):
+            lines += table_lines(shape.table)
+        elif shape.has_text_frame:
+            lines += [p.text for p in shape.text_frame.paragraphs if p.text.strip()]
+    return lines
+
+
+def slides_text(file):
+    lines = []
+    for number, slide in enumerate(Presentation(file.stream).slides, start=1):
+        words = shape_lines(slide.shapes)
+        if words:       # a slide with only pictures has nothing to read
+            lines += [f"--- Slide {number} ---", *words]
+    return "\n".join(lines)
+
+
+def pdf_text(file):
+    pages, size = [], 0
+    with pdfplumber.open(file.stream) as pdf:
+        for page in pdf.pages:
+            text = page.extract_text() or ""
+            page.close()              # give the memory back before the next page
+            pages.append(text)
+            size += len(text)
+            if size > MAX_CHARS:      # that's already more than the AI can take
+                break
+    return "\n".join(pages)
+
+
+def plain_text(file):
+    data = file.read()
+    if data[:2] in (b"\xff\xfe", b"\xfe\xff"):       # Notepad's "Unicode" files
+        return data.decode("utf-16", errors="ignore")
+    try:
+        return data.decode("utf-8-sig")
+    except UnicodeDecodeError:
+        return data.decode("cp1252", errors="ignore")   # older Windows files
+
+
+READERS = {".txt": plain_text, ".docx": word_text, ".pptx": slides_text, ".pdf": pdf_text}
+
+
 def extract_text(file):
-    """Pull plain text out of an uploaded file."""
-    name = file.filename.lower()
-
-    if name.endswith(".txt"):
-        return file.read().decode("utf-8", errors="ignore")
-
-    if name.endswith(".docx"):
-        document = docx.Document(file.stream)
-        return "\n".join(paragraph.text for paragraph in document.paragraphs)
-
-    if name.endswith(".pptx"):
-        presentation = Presentation(file.stream)
-        lines = []
-        for number, slide in enumerate(presentation.slides, start=1):
-            lines.append(f"--- Slide {number} ---")
-            for shape in slide.shapes:
-                if shape.has_text_frame:
-                    for paragraph in shape.text_frame.paragraphs:
-                        lines.append(paragraph.text)
-        return "\n".join(lines)
-
-    if name.endswith(".pdf"):
-        with pdfplumber.open(file.stream) as pdf:
-            pages = [page.extract_text() or "" for page in pdf.pages]
-        return "\n".join(pages)
-
-    return ""
+    """Pull plain text out of an uploaded file, or say clearly why we can't."""
+    ending = os.path.splitext(file.filename.lower())[1]
+    if ending in (".doc", ".ppt"):
+        raise FileProblem(f"That's an older {'Word' if ending == '.doc' else 'PowerPoint'} file. "
+                          f"Open it, choose Save As, pick {ending}x, then upload that.")
+    if ending not in READERS:
+        raise FileProblem("Ellie can't read that type of file. Please use a PDF, PowerPoint (.pptx), Word (.docx) or text (.txt) file.")
+    try:
+        text = READERS[ending](file)
+    except Exception as err:
+        print(f"Couldn't read a {ending} file: {type(err).__name__}: {err}", flush=True)
+        if "password" in repr(err).lower():
+            raise FileProblem("That file is locked with a password. Save a copy without one, then try again.")
+        raise FileProblem("Ellie couldn't open that file. It may be damaged or locked with a password. "
+                          "Try saving it again, or paste the text instead.")
+    if not text.strip():
+        raise FileProblem("Ellie couldn't find any words in that file. If it's a scan or just pictures, try typing or pasting the text instead.")
+    return text
 
 
 # ---------------------------------------------------------------- pages
@@ -1138,6 +1273,8 @@ def when(stamp):
         moment = datetime.fromisoformat(str(stamp))
     except ValueError:
         return str(stamp)[:16].replace("T", " at ")
+    if rewards.UK:       # saved in the server's own time (UTC online): show UK time, summer too
+        moment = moment.astimezone(rewards.UK)
     return f"{moment.day} {moment:%b %Y}, {moment.hour % 12 or 12}:{moment:%M}{'am' if moment.hour < 12 else 'pm'}"
 
 
@@ -1214,29 +1351,28 @@ def revise():
 
     try:
         if not API_KEY:
-            raise ValueError("No Groq API key found. Check your .env file.")
+            print("No Groq API key found. Check your .env file.", flush=True)
+            raise AIBusyError("The AI isn't set up on this copy of Recall Rush yet.")
 
+        # Someone may paste some notes and add a file too: use both
+        parts, fallback_name = [], "Pasted Notes"
         if pasted_text:
-            text = pasted_text
-            fallback_name = "Pasted Notes"
-        elif uploaded_file and uploaded_file.filename != "":
-            text = extract_text(uploaded_file)
-            fallback_name = uploaded_file.filename
-        else:
-            text = ""
-            fallback_name = ""
-
+            parts.append(pasted_text)
+        if uploaded_file and uploaded_file.filename:
+            parts.append(extract_text(uploaded_file))
+            if not pasted_text:
+                fallback_name = uploaded_file.filename[:80]
+        text = "\n\n".join(parts).replace("\x00", "")   # Postgres refuses this hidden character, which some PDFs contain
         if not text.strip():
-            return render_template(
-                "result.html",
-                error="No text found. Please upload a file or paste some notes.",
-            )
+            return render_template("result.html", retry=True,
+                                   error="There's nothing to revise yet. Paste some notes or choose a file first.")
 
+        too_long = len(text) > MAX_CHARS
         text = text[:MAX_CHARS]
-        revision = get_revision_material(text)
+        revision = get_revision_material(text).replace("\x00", "")
         if not revision.strip():
-            return render_template("result.html", error="The AI sent back an empty answer. Please try again.")
-        revision_html = markdown.markdown(revision, extensions=["tables"])
+            return render_template("result.html", retry=True, error="The AI sent back an empty answer. Please try again.")
+        revision_html = notes_to_html(revision)
         topic = name_topics(get_topic_list(revision_html), fallback_name)
 
         db = get_db()
@@ -1247,30 +1383,26 @@ def revise():
         )
         db.commit()
         db.close()
-
-        return render_template(
-            "result.html",
-            revision_html=revision_html,
-            note_id=note_id,
-            topic=topic,
-            setup=quiz_setup_for(note_id),
-        )
+        # Send the browser to the notes' own address, so refreshing or coming back later opens
+        # these notes instead of asking the AI for them again.
+        return redirect(f"/notes/{note_id}" + ("?long=1" if too_long else ""), code=303)
 
     except Exception as err:
-        return render_template("result.html", error=friendly_error(err))
+        return render_template("result.html", error=friendly_error(err), retry=True)
 
 
 @app.route("/notes/<int:note_id>")
 def view_notes(note_id):
     note = get_note(note_id)
     if not note:
-        return render_template("result.html", error="Notes not found.")
+        return render_template("result.html", error="We can't find those notes. If you made them on another device, sign in to see them."), 404
 
     return render_template(
         "result.html",
-        revision_html=note["revision_html"],
+        revision_html=clean_notes(note["revision_html"]),   # notes saved before this check existed too
         note_id=note["id"],
         topic=note["topic"],
+        too_long=bool(request.args.get("long")),
         setup=quiz_setup_for(note["id"]),
     )
 
@@ -1300,7 +1432,8 @@ def quiz():
         if not questions:
             return render_template(
                 "result.html",
-                error="Could not generate questions. Please try again.",
+                error="Ellie couldn't write a quiz from these notes this time. Please try again.",
+                retry=True,
             )
 
         db = get_db()
@@ -1317,7 +1450,7 @@ def quiz():
         return redirect(f"/quiz/{quiz_id}", code=303)
 
     except Exception as err:
-        return render_template("result.html", error=friendly_error(err))
+        return render_template("result.html", error=friendly_error(err), retry=True)
 
 
 @app.route("/quiz/<int:quiz_id>")
@@ -1331,13 +1464,18 @@ def show_quiz(quiz_id):
     ).fetchone()
     db.close()
     if not quiz_row:
-        return render_template("result.html", error="Quiz not found. Please start a new one.")
+        return render_template("result.html", error="We can't find that quiz. Please start a new one."), 404
 
     if quiz_row["submitted"]:
         # Already handed in: answers are locked, show the result instead
         if attempt:
             return redirect(f"/history/{attempt['id']}?locked=1")
-        return render_template("marking.html")  # still being marked, the page refreshes itself
+        # Handed in, but the result was never saved (the server stopped at that moment, before
+        # both were saved together). Open it again, so it isn't stuck for ever.
+        db = get_db()
+        db.execute("UPDATE quizzes SET submitted = 0 WHERE id = ? AND user_id = ?", (quiz_id, current_user()))
+        db.commit()
+        db.close()
 
     note = get_note(quiz_row["note_id"])
     response = make_response(render_template(
@@ -1357,7 +1495,8 @@ def submit_quiz():
     quiz_id = request.form.get("quiz_id", type=int)
 
     db = get_db()
-    # Mark the quiz as submitted in one step, so a refresh or double click can't save it twice
+    # Mark the quiz as submitted in one step, so a refresh or double click can't save it twice.
+    # It's saved together with the result and the points further down: all of them, or none.
     claimed = db.execute(
         "UPDATE quizzes SET submitted = 1 WHERE id = ? AND user_id = ? AND submitted = 0",
         (quiz_id, current_user()),
@@ -1365,17 +1504,17 @@ def submit_quiz():
     quiz_row = db.execute(
         "SELECT * FROM quizzes WHERE id = ? AND user_id = ?", (quiz_id, current_user())
     ).fetchone()
-    db.commit()
-    db.close()
-
+    if not claimed:
+        db.close()
     if not quiz_row:
-        return render_template("result.html", error="No quiz found. Please start again.")
+        return render_template("result.html", error="We can't find that quiz. Please start a new one."), 404
     if not claimed:
         # Sent a second time (Back, refresh, double click): keep the first answers
         return redirect(f"/quiz/{quiz_id}", code=303)
 
     questions = json.loads(quiz_row["questions_json"])
-    note = get_note(quiz_row["note_id"])
+    note = db.execute("SELECT * FROM notes WHERE id = ? AND user_id = ?",
+                      (quiz_row["note_id"], current_user())).fetchone()
     note_id = note["id"] if note else None
     topic = note["topic"] if note else "General"
     difficulty = quiz_row["difficulty"]
@@ -1399,7 +1538,6 @@ def submit_quiz():
         })
     total = len(questions)
 
-    db = get_db()
     attempt_id = db.insert(
         "INSERT INTO quiz_attempts "
         "(topic, score, total, percentage, taken_at, note_id, user_id, difficulty, quiz_id) "
@@ -1520,7 +1658,7 @@ def history_detail(attempt_id):
     ).fetchone()
     if not attempt:
         db.close()
-        return render_template("result.html", error="Attempt not found.")
+        return render_template("result.html", error="We can't find that quiz result. If you took it on another device, sign in to see it."), 404
     rows = db.execute(
         "SELECT * FROM question_results WHERE attempt_id = ? ORDER BY id", (attempt_id,)
     ).fetchall()
@@ -1563,6 +1701,30 @@ def history_detail(attempt_id):
 def not_found(_error):
     return render_template("error.html", pose="search", heading="We can't find that page",
                            message="Ellie looked everywhere. Check the address, or head back home."), 404
+
+
+@app.errorhandler(405)
+def wrong_way_in(_error):
+    """Some addresses only work when a form is sent to them. If someone lands on one another way
+    (reopening an old tab, pressing Enter in the address bar), take them somewhere useful."""
+    if request.method not in ("GET", "HEAD"):
+        return render_template("error.html", pose="search", heading="That didn't work",
+                               message="Head back home and try again."), 405
+    if request.path == "/submit-quiz":
+        return redirect("/history")
+    return redirect("/settings" if request.path.startswith("/settings") else "/")
+
+
+@app.errorhandler(413)
+def too_big(_error):
+    return render_template("error.html", pose="encourage", heading="That's too big",
+                           message="Files can be up to 20 MB. Try a smaller one, or paste the part you need."), 413
+
+
+@app.errorhandler(403)
+def not_allowed(_error):
+    return render_template("error.html", pose="search", heading="We couldn't do that",
+                           message="That request didn't come from Recall Rush, so we stopped it to keep you safe."), 403
 
 
 @app.errorhandler(500)

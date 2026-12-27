@@ -146,7 +146,8 @@ def summary(db, user):
         week.append({"letter": "MTWTFSS"[i], "name": f"{day:%A}", "state": state, "today": day == now_day})
     this_week = sum(p for d, p in by_day.items() if d >= start)
     last_week = sum(p for d, p in by_day.items() if start - timedelta(days=7) <= d < start)
-    session["points"] = total     # for the profile menu, so it doesn't need the database on every page
+    if session.get("points") != total:
+        session["points"] = total     # for the profile menu, so it doesn't need the database on every page
     return {"total": total, "rank": rank_for(total), "streak": streak, "best_streak": streak["best"],
             "week": week, "this_week": this_week, "last_week": last_week, "today": by_day.get(now_day, 0)}
 
@@ -180,7 +181,17 @@ def award(db, user, attempt_id, score, total, difficulty, answered):
 
 
 def start_up():
-    """Runs once when the app starts: gives points for quizzes taken before points existed
+    """Runs once when the app starts. If the database can't be reached just then, the site still
+    opens, and this happens at the next start instead."""
+    try:
+        _start_up()
+    except Exception as err:
+        print(f"Start-up jobs skipped: {type(err).__name__}: {err}", flush=True)
+    close_pool()      # leave no connection open from starting up (see _forget_pool in database.py)
+
+
+def _start_up():
+    """Gives points for quizzes taken before points existed
     (safe to repeat: each quiz can only have one row), then tidies away unused accounts."""
     db = get_db()
     old = db.execute("SELECT id, user_id, score, total, difficulty, taken_at FROM quiz_attempts "
@@ -193,7 +204,6 @@ def start_up():
     remove_empty_accounts(db)
     db.commit()
     db.close()
-    close_pool()      # leave no connection open from starting up (see _forget_pool in database.py)
 
 
 def remove_empty_accounts(db):

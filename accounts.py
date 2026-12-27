@@ -28,7 +28,7 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta
 
 import requests
-from flask import Blueprint, current_app, jsonify, make_response, redirect, render_template, request, session
+from flask import Blueprint, abort, current_app, jsonify, make_response, redirect, render_template, request, session
 from werkzeug.security import check_password_hash, generate_password_hash
 
 import accessibility
@@ -240,10 +240,12 @@ def recheck_name(account_id, name):
     if result not in ("ok", "blocked"):
         return
     db = get_db()
-    db.execute("UPDATE accounts SET name_status = ?, name_flag = ? WHERE id = ? AND username = ?",
-               (result, flag, account_id, name))
-    db.commit()
-    db.close()
+    try:
+        db.execute("UPDATE accounts SET name_status = ?, name_flag = ? WHERE id = ? AND username = ?",
+                   (result, flag, account_id, name))
+        db.commit()
+    finally:
+        db.close()   # nothing tidies up after a background job, so always do it here
 
 
 def sign_out_here():
@@ -551,6 +553,9 @@ def my_account(db):
 
 def password_ok(db, account, password):
     """Check the password of the signed-in account. Wrong tries count towards the lock."""
+    if not account:      # deleted a moment ago on another device
+        sign_out_here()
+        abort(redirect("/"))
     if too_many_tries(db, account["username"]):
         return False, f"Too many tries. For safety, please wait {LOCK_MINUTES} minutes and try again."
     if check_password_hash(account["password_hash"], password):

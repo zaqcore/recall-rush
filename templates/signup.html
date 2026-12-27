@@ -64,6 +64,7 @@
         <div class="field"><div class="cf-turnstile" data-sitekey="{{ turnstile_site_key }}" data-theme="auto"></div></div>
         {% endif %}
 
+        <p class="error-box" id="form-problem" role="alert" hidden></p>
         <div class="actions">
             <button type="submit" class="btn">Create account</button>
         </div>
@@ -104,6 +105,20 @@
             if (confirm.value === password.value) say(confirmCheck, "They match.", true);
             else say(confirmCheck, "These don't match yet.", false);
         }
+        // Catch simple slips here, so nobody has to type their password again
+        document.getElementById("signup-form").addEventListener("submit", function (ev) {
+            var form = ev.target, first = form.querySelector("input[name=year_group]"), name = form.username.value.trim();
+            var problem = !form.querySelector("input[name=year_group]:checked") ? ["Choose your year group.", first]
+                : name.length < 3 ? ["Choose a username with at least 3 characters.", form.username]
+                : password.value.length < 8 ? ["Passwords need at least 8 characters.", password]
+                : password.value !== confirm.value ? ["The two passwords don't match.", confirm] : null;
+            var box = document.getElementById("form-problem");
+            box.hidden = !problem;
+            if (!problem) return;
+            ev.preventDefault();
+            box.textContent = problem[0];
+            problem[1].focus();
+        });
         password.addEventListener("input", match);
         confirm.addEventListener("input", match);
     })();

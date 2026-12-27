@@ -146,6 +146,7 @@
         .small { font-size: 0.88rem; }
         :focus-visible { outline: 3px solid var(--focus); outline-offset: 3px; }
         html.js .no-js-only { display: none !important; }
+        html:not(.js) .js-only { display: none !important; }
 
         /* Header: Ellie logo, pages, profile badge */
         .site-header { background: var(--surface); border-bottom: 1.5px solid var(--line); }
@@ -924,7 +925,13 @@
         var busy = document.getElementById("busy");
         document.addEventListener("submit", function (event) {
             var form = event.target;
-            if (!form.dataset.busy || event.defaultPrevented) return;
+            if (event.defaultPrevented) return;
+            if (form.method === "post") {      // a double click only sends the form once
+                if (form.dataset.sent) { event.preventDefault(); return; }
+                form.dataset.sent = "yes";
+                setTimeout(function () { delete form.dataset.sent; }, 8000);   // in case nothing came back
+            }
+            if (!form.dataset.busy) return;
             var dialog = form.closest("dialog");
             if (dialog) dialog.close();  // popups sit above everything, so close it first
             document.getElementById("busy-title").textContent = form.dataset.busy;
@@ -937,6 +944,7 @@
         // Coming back with the Back button: hide Ellie and wake the buttons up again
         window.addEventListener("pageshow", function (event) {
             if (!event.persisted) return;
+            document.querySelectorAll("form[data-sent]").forEach(function (f) { delete f.dataset.sent; });
             busy.hidden = true;
             document.getElementById("busy-status").textContent = "";
             document.querySelectorAll("form[data-busy] button[disabled]").forEach(function (b) {

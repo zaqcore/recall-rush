@@ -93,12 +93,36 @@
     function answered(n) { return !!questions[n].querySelector("input:checked"); }
 
     // Move to the "Question 2 of 5" title, so screen readers say it and Tab carries on from there
-    function go(i) { show(i); window.scrollTo(0, 0); document.getElementById("quiz-title").focus({ preventScroll: true }); }
+    function go(i) { show(i); remember(); window.scrollTo(0, 0); document.getElementById("quiz-title").focus({ preventScroll: true }); }
     prev.addEventListener("click", function () { go(now - 1); });
     next.addEventListener("click", function () { go(now + 1); });
     show(0);
 
+    // Remember the answers so far, so a refresh or a wrong tap doesn't lose them (this tab only)
+    var SAVED = "rr-quiz-{{ quiz_id }}";
+    function remember() {
+        var picked = questions.map(function (q) { var box = q.querySelector("input:checked"); return box ? box.value : ""; });
+        try { sessionStorage.setItem(SAVED, JSON.stringify({ at: now, picked: picked })); } catch (err) {}
+    }
+    form.addEventListener("change", remember);
+    try {
+        var before = JSON.parse(sessionStorage.getItem(SAVED) || "null");
+        if (before) {
+            before.picked.forEach(function (letter, n) {
+                var box = letter && questions[n] && questions[n].querySelector('input[value="' + letter + '"]');
+                if (box) box.checked = true;
+            });
+            show(before.at || 0);
+        }
+    } catch (err) {}
+
     form.addEventListener("submit", function (event) {
+        // Pressing Enter before the last question means "next", not "hand in"
+        if (now < total - 1) {
+            event.preventDefault();
+            if (answered(now)) go(now + 1); else message.textContent = "Pick an answer first.";
+            return;
+        }
         // Every question needs an answer: jump to the first one that's missing
         for (var n = 0; n < total; n++) {
             if (!answered(n)) {
@@ -110,6 +134,7 @@
             }
         }
         handedIn = true;
+        try { sessionStorage.removeItem(SAVED); } catch (err) {}
         handIn.disabled = true;
         handIn.textContent = "Marking your answers...";
         // Lock the answers. This runs just after the browser has packed them up to send,

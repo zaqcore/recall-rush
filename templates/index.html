@@ -24,7 +24,7 @@
 
 {% if online_demo %}
 {% if data_kept %}
-<p class="notice notice-small">This is a free online demo. Your notes and scores are saved for this browser, and the free AI allowance is shared by everyone. Want your own copy? <a href="https://github.com/zaqcore/recall-rush" target="_blank" rel="noopener">Get it from GitHub</a>.</p>
+<p class="notice notice-small">This is a free online demo. Your notes and scores are saved {{ "to your account" if account else "for this browser" }}, and the free AI allowance is shared by everyone. Want your own copy? <a href="https://github.com/zaqcore/recall-rush" target="_blank" rel="noopener">Get it from GitHub</a>.</p>
 {% else %}
 <p class="notice notice-small">This is a free online demo. Your notes and scores are cleared when the demo goes to sleep after 15 minutes with no visitors, and the free AI allowance is shared by everyone. To keep your data, <a href="https://github.com/zaqcore/recall-rush" target="_blank" rel="noopener">run it yourself from GitHub</a>.</p>
 {% endif %}
@@ -66,6 +66,7 @@
                     <p id="file-name"></p>
                 </div>
                 <input type="file" name="file_input" id="file-input" accept=".pdf,.pptx,.docx,.txt" hidden>
+                <button type="button" class="link-button" id="remove-file" hidden>Remove file</button>
             </div>
         </div>
         <p id="error-message" class="field-error" role="alert"></p>
@@ -83,17 +84,33 @@
     const errorMessage = document.getElementById("error-message");
     const allowedExtensions = [".pdf", ".pptx", ".docx", ".txt"];
 
-    // Check the file type and show either its name or an error
+    const removeFile = document.getElementById("remove-file");
+    const textInput = document.getElementById("text-input");
+
+    function clearFile() {
+        fileInput.value = "";
+        fileName.textContent = "";
+        document.getElementById("file-status").textContent = "";
+        removeFile.hidden = true;
+    }
+    removeFile.addEventListener("click", () => { clearFile(); errorMessage.textContent = ""; dropZone.focus(); });
+
+    // Check the file type and size, and show either its name or an error
     function checkFile(file) {
+        if (file.size > 20 * 1024 * 1024) {
+            clearFile();
+            errorMessage.textContent = "That file is bigger than 20 MB. Try a smaller one, or paste the part you need.";
+            return false;
+        }
         const name = file.name.toLowerCase();
         if (allowedExtensions.some((ext) => name.endsWith(ext))) {
             errorMessage.textContent = "";
             fileName.textContent = "Selected: " + file.name;
             document.getElementById("file-status").textContent = "Selected: " + file.name;
+            removeFile.hidden = false;
             return true;
         }
-        fileInput.value = "";
-        fileName.textContent = "";
+        clearFile();
         errorMessage.textContent = "Sorry, that file type isn't supported. Please use PDF, PPTX, DOCX or TXT.";
         return false;
     }
@@ -114,11 +131,20 @@
         if (file && checkFile(file)) fileInput.files = e.dataTransfer.files;
     });
     fileInput.addEventListener("change", () => {
-        if (fileInput.files.length > 0) checkFile(fileInput.files[0]);
+        if (fileInput.files.length > 0) checkFile(fileInput.files[0]); else clearFile();
     });
+    // Coming back to this page can bring the chosen file back too: show its name again
+    window.addEventListener("pageshow", () => { if (fileInput.files.length) checkFile(fileInput.files[0]); });
+    textInput.addEventListener("input", () => { errorMessage.textContent = ""; });
 
     // Show that the AI is working (Ellie's thinking screen appears too)
-    document.getElementById("notes-form").addEventListener("submit", () => {
+    document.getElementById("notes-form").addEventListener("submit", (event) => {
+        if (!textInput.value.trim() && !fileInput.files.length) {
+            event.preventDefault();
+            errorMessage.textContent = "Paste some notes or choose a file first.";
+            textInput.focus();
+            return;
+        }
         const button = document.getElementById("make-notes");
         button.disabled = true;
         button.textContent = "Making your notes...";

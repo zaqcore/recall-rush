@@ -14,7 +14,8 @@
         </div>
     </section>
     <div class="actions">
-        <a class="btn" href="/">Back to home</a>
+        {% if retry %}<button type="button" class="btn js-only" onclick="history.back()">Go back and try again</button>{% endif %}
+        <a class="btn {{ 'btn-secondary' if retry }}" href="/">Back to home</a>
         <a class="btn btn-secondary" href="/history">Quiz history</a>
     </div>
 {% else %}
@@ -25,6 +26,7 @@
         </div>
         {{ e.ellie("happy", 96) }}
     </div>
+    {% if too_long %}<p class="notice">Your notes were very long, so Ellie used the first part (about 2,000 words). For the rest, add them again in smaller pieces.</p>{% endif %}
     <p class="hint" id="edit-hint">Tap or click inside the notes to edit them or add your own. Your changes last until you leave this page.</p>
 
     <div class="card notes-box" contenteditable="true" role="region" aria-label="Your notes" aria-describedby="edit-hint">{{ revision_html | safe }}</div>
