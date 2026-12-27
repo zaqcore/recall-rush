@@ -23,7 +23,7 @@ from zoneinfo import ZoneInfo
 from flask import Blueprint, abort, current_app, redirect, render_template, request, session
 
 import usernames
-from database import get_db
+from database import close_pool, get_db
 
 bp = Blueprint("rewards", __name__)
 
@@ -193,6 +193,7 @@ def start_up():
     remove_empty_accounts(db)
     db.commit()
     db.close()
+    close_pool()      # leave no connection open from starting up (see _forget_pool in database.py)
 
 
 def remove_empty_accounts(db):

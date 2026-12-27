@@ -166,9 +166,13 @@ class Database:
             return
         self.closed = True
         if self.postgres:
-            if self.conn.info.transaction_status != 0:   # anything not committed is undone
-                self.conn.rollback()
-            _postgres_pool().putconn(self.conn)
+            try:
+                if self.conn.info.transaction_status != 0:   # anything not committed is undone
+                    self.conn.rollback()
+            except Exception:
+                pass    # the connection was already lost: the pool throws it away below
+            finally:    # always hand it back, or the pool would slowly run out
+                _postgres_pool().putconn(self.conn)
         else:
             self.conn.close()
 
@@ -209,6 +213,27 @@ _pool = None
 _pool_lock = threading.Lock()
 
 
+def close_pool():
+    """Close every shared connection. The next page that needs one opens a fresh pool."""
+    global _pool
+    with _pool_lock:
+        old, _pool = _pool, None
+    if old:
+        old.close()
+
+
+def _forget_pool():
+    """Render starts the app once and then copies it (gunicorn --preload). A copy gets the pool
+    but not the background threads that open new connections, so it would hang as soon as it
+    needed one. The copy forgets the pool it was given and opens its own."""
+    global _pool, _pool_lock
+    _pool, _pool_lock = None, threading.Lock()
+
+
+if hasattr(os, "register_at_fork"):    # Windows doesn't copy programs this way
+    os.register_at_fork(after_in_child=_forget_pool)
+
+
 def _postgres_pool():
     """A few connections kept open and shared, so each page doesn't wait to connect to Neon."""
     global _pool
@@ -222,6 +247,7 @@ def _postgres_pool():
                     min_size=0,                      # keep none open when nobody's using the site,
                     max_idle=60,                     # so Neon can go to sleep and save free hours
                     max_size=8,                      # one for each of gunicorn's 8 threads
+                    timeout=10,                      # give up after 10 seconds, not 30
                     check=ConnectionPool.check_connection,   # make sure a connection still works first
                     kwargs={"row_factory": dict_row, "prepare_threshold": None},
                     open=True,

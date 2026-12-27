@@ -1,0 +1,12 @@
+{% extends "base.html" %}
+{% import "_ellie.html" as e %}
+{% block title %}{{ heading }} - Recall Rush{% endblock %}
+{% block body_class %}quiet{% endblock %}
+{% block content %}
+<section class="card empty-state empty-big">
+    {{ e.ellie(pose, 150) }}
+    <h1>{{ heading }}</h1>
+    <p>{{ message }}</p>
+    <a class="btn" href="/">Back to home</a>
+</section>
+{% endblock %}

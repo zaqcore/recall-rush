@@ -12,32 +12,63 @@
             el.textContent = text;
             el.className = "name-check" + (text ? (good ? " good" : " bad") : "");
         }
+        // Ask the server, but never wait more than 12 seconds
+        function ask(url) {
+            var stop = window.AbortController ? new AbortController() : null;
+            var limit = setTimeout(function () { if (stop) stop.abort(); }, 12000);
+            return fetch(url, stop ? { signal: stop.signal } : {}).then(function (r) {
+                if (!r.ok) throw new Error(r.status);
+                return r.json();
+            }).finally(function () { clearTimeout(limit); });
+        }
+        function clearCheck() { say(check, "", true); input.removeAttribute("aria-invalid"); }
         function checkName() {
             var name = input.value.trim();
-            if (!name) { say(check, "", true); input.removeAttribute("aria-invalid"); return; }
             asked = name;
-            fetch("/username-check?name=" + encodeURIComponent(name))
-                .then(function (r) { return r.json(); })
+            clearCheck();
+            if (!name) return;
+            var slow = setTimeout(function () { if (input.value.trim() === name) { check.textContent = "Checking..."; check.className = "name-check"; } }, 600);
+            ask("/username-check?name=" + encodeURIComponent(name))
                 .then(function (answer) {
-                    if (input.value.trim() !== asked) return;   // they've typed more since
+                    if (input.value.trim() !== name || asked !== name) return;   // they've typed more since
                     say(check, answer.message, answer.ok);
                     if (answer.ok) input.removeAttribute("aria-invalid"); else input.setAttribute("aria-invalid", "true");
                 })
-                .catch(function () { say(check, "", true); });
+                .catch(function () {
+                    if (input.value.trim() !== name || asked !== name) return;
+                    clearCheck();
+                    check.textContent = "We couldn't check that name just now. It'll be checked when you press the button.";
+                })
+                .finally(function () { clearTimeout(slow); });
         }
-        input.addEventListener("input", function () { clearTimeout(timer); timer = setTimeout(checkName, 400); });
+        input.addEventListener("input", function () {
+            clearTimeout(timer);
+            clearCheck();      // the last message was about what they'd typed before
+            asked = "";
+            timer = setTimeout(checkName, 400);
+        });
 
         // Suggest one: three safe, made-up names to pick from
         suggest.hidden = false;
         suggest.addEventListener("click", function () {
-            fetch("/username-ideas").then(function (r) { return r.json(); }).then(function (names) {
+            if (suggest.getAttribute("aria-busy")) return;
+            suggest.setAttribute("aria-busy", "true");
+            suggest.textContent = "Thinking...";
+            ask("/username-ideas").then(function (names) {
                 ideas.innerHTML = "";
                 names.forEach(function (name) {
                     var b = document.createElement("button");
                     b.type = "button"; b.className = "idea-chip"; b.textContent = name;
-                    b.addEventListener("click", function () { input.value = name; ideas.innerHTML = ""; checkName(); input.focus(); });
+                    b.addEventListener("click", function () { clearTimeout(timer); input.value = name; ideas.innerHTML = ""; checkName(); input.focus(); });
                     ideas.appendChild(b);
                 });
+            }).catch(function () {
+                ideas.innerHTML = "";
+                clearCheck();
+                check.textContent = "Ellie couldn't think of a name just now. Try again, or type your own.";
+            }).finally(function () {
+                suggest.removeAttribute("aria-busy");
+                suggest.textContent = "Suggest one";
             });
         });
 

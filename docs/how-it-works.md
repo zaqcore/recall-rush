@@ -296,3 +296,13 @@ Fortnite, Rocket League and Rainbow Six Siege all use 8 main ranks split into sm
 ### If someone asks you about it
 
 > "I looked at how competitive games keep people climbing: 8 ranks, small steps, a visible next goal. Then I changed what didn't suit a learning site for children. Ranks never drop, streaks have a rest day, and the leaderboard is opt-in and never shows who's last. Everything is worked out from one table of events, so totals, streaks and places can't disagree."
+
+### A bug that only happened online (27 December 2026)
+
+After Stage 6 went live, **Suggest one** worked once or twice and then the whole sign-up page froze. All the tests had passed.
+
+- **Why:** Render starts the app once and then makes a copy to do the work (gunicorn's `--preload`). Stage 6 was the first version to open the database while starting. The copy got the open connection, but not the background helpers that open new ones. When that one connection closed, every page waited 30 seconds and failed.
+- **The fix:** the app closes its connections once it has started, and a copy always makes its own (`_forget_pool` in `database.py`). The page also stops waiting after 12 seconds and says so, and an old message is cleared as soon as you type.
+- **What changed in testing:** there's now a test that starts the app exactly as Render does, cuts the database connection, and checks every page still answers.
+
+> "My tests passed but the live site froze, because I was testing with a different start command from my host. I reproduced it locally by using the same one and cutting the connection, fixed it, and added that as a permanent test."

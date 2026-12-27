@@ -167,6 +167,7 @@ templates/
   progress.html         every topic, weakest first
   leaderboard.html      the weekly leaderboard
   admin.html            take a name off the leaderboard (only for the admin)
+  error.html            the page for a wrong address or a problem on our side
   _ranks.html           rank badges, streak week and points cards
   history.html          list of past quizzes
   history_detail.html   one past quiz

@@ -1559,6 +1559,22 @@ def history_detail(attempt_id):
     )
 
 
+@app.errorhandler(404)
+def not_found(_error):
+    return render_template("error.html", pose="search", heading="We can't find that page",
+                           message="Ellie looked everywhere. Check the address, or head back home."), 404
+
+
+@app.errorhandler(500)
+def went_wrong(_error):
+    """Something broke on our side (Flask has already written the details in the log)."""
+    try:
+        return render_template("error.html", pose="encourage", heading="Something went wrong",
+                               message="That's our fault, not yours. Wait a moment, then try again."), 500
+    except Exception:      # even this page couldn't be made: say it plainly
+        return "Something went wrong. Please try again in a moment.", 500
+
+
 app.config["LEVELS"] = LEVELS   # the leaderboard shows year groups too
 rewards.start_up()   # points for older quizzes, and unused accounts tidied away
 
