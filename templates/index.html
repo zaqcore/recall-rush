@@ -32,6 +32,16 @@
 
 {% if mine.total %}{{ ranks.strip(mine) }}{% endif %}
 
+{% if plan.today %}
+<section class="card today-card">
+    <div>
+        <h2>{{ "Today's revision is done" if plan.all_done else "Today's plan" }}</h2>
+        <p>{% if plan.all_done %}Nice work! Ellie will bring your topics back at the right time.{% else %}{{ plan.left }} topic{{ "s" if plan.left != 1 }}{{ " left" if plan.finished }}, about {{ plan.minutes_left }} minutes{% if plan.days_left %} · {{ plan.days_left }} day{{ "s" if plan.days_left != 1 }} until your exam{% endif %}{% endif %}</p>
+    </div>
+    <a class="btn {{ 'btn-secondary' if plan.all_done }}" href="/plan">{{ "See your plan" if plan.all_done else "Start revising" }}</a>
+</section>
+{% endif %}
+
 {% if last %}
 <section class="card last-quiz" aria-label="Your last quiz">
     {{ icons.icon("history", 26) }}
@@ -73,6 +83,13 @@
         <p class="sr-only" role="status" id="file-status"></p>
         <button type="submit" class="btn" id="make-notes" data-label="Make revision notes">Make revision notes</button>
     </form>
+</section>
+
+<section class="card today-strip" aria-label="Tip of the day">
+    <div class="today-row">
+        {{ icons.icon("lightbulb", 26) }}
+        <p><strong>Ellie's tip of the day:</strong> {{ tip }} <a href="/plan#how-to-revise">How to revise</a></p>
+    </div>
 </section>
 {% endblock %}
 

@@ -1,0 +1,252 @@
+{% extends "base.html" %}
+{% import "_icons.html" as icons %}
+{% import "_ellie.html" as e %}
+
+{% block title %}{{ "Error: " if problem }}Today's plan - Recall Rush{% endblock %}
+
+{% macro trick_button(topic, label="Make a memory trick") %}
+<form method="POST" action="/plan/trick" data-busy="Ellie is thinking of a memory trick..." data-busy-pose="idea">
+    <input type="hidden" name="topic" value="{{ topic }}">
+    <button type="submit" class="btn btn-secondary btn-small">{{ label }}<span class="sr-only"> for {{ topic }}</span></button>
+</form>
+{% endmacro %}
+
+{# Minutes as a slice of a clock face. A bar would look like progress, and a full one like "finished". #}
+{% macro clock(minutes) %}<span class="clock" style="--turn: {{ minutes * 6 }}deg" aria-hidden="true"></span>{% endmacro %}
+
+{# One topic in the plan: what it is, how long, and the buttons (or a tick once it's done).
+   Only the first one left gets the solid button, so it's clear where to start. #}
+{% macro plan_item(t, number, first) %}
+        <li class="plan-item{{ ' is-done' if t.done }}">
+            <span class="plan-mark" aria-hidden="true">{% if t.done %}{{ icons.icon("check", 20) }}{% else %}{{ number }}{% endif %}</span>
+            <div class="plan-what">
+                <h2 class="plan-topic">{{ t.topic }}{% if t.done %}<span class="sr-only"> (done)</span>{% elif t.kind == "weak" %} <span class="tag tag-revise">To revise</span>{% endif %}</h2>
+                <p class="muted">
+                    {%- if t.done %}Done today: {{ t.today }} right.
+                    {%- elif t.kind == "weak" %}{{ t.was }}% right so far, so it gets more time.
+                    {%- elif t.kind == "new" %}Not tested yet. Read your notes, then see what stuck.
+                    {%- else %}{{ t.was }}% right so far. Time to check you still know it.{% endif %}</p>
+            </div>
+            {% if not t.done %}
+            <span class="plan-time">{{ clock(t.minutes) }}<b>{{ t.minutes }} min</b></span>
+            <div class="plan-go">
+                <form method="POST" action="/quiz" data-busy="Ellie is writing your quiz..." data-busy-pose="write">
+                    <input type="hidden" name="note_id" value="{{ t.note_id }}">
+                    <input type="hidden" name="topic" value="{{ t.topic }}">
+                    <input type="hidden" name="num_questions" value="5">
+                    <input type="hidden" name="difficulty" value="{{ t.level }}">
+                    <button type="submit" class="btn {{ 'btn-secondary' if t.topic != first }} btn-small">Quiz me<span class="sr-only"> on {{ t.topic }}</span></button>
+                </form>
+                <a class="read-link" href="/notes/{{ t.note_id }}#{{ t.topic | slug }}">Read notes<span class="sr-only"> on {{ t.topic }}</span></a>
+            </div>
+            {% endif %}
+        </li>
+{% endmacro %}
+
+{% block content %}
+{% set newcomer = not (plan.today or plan.practised or plan.has_notes) %}
+<div class="page-head{{ ' has-action' if newcomer }}">
+    <div>
+        <h1>Today's plan</h1>
+        <p class="page-sub">
+            {%- if plan.all_done %}{{ plan.today | length }} topic{{ "s" if plan.today | length != 1 }} revised.
+            {%- elif plan.today %}{{ plan.left }} topic{{ "s" if plan.left != 1 }}{{ " left" if plan.finished }}, about {{ plan.minutes_left }} minutes{% if plan.finished %} · {{ plan.finished }} of {{ plan.today | length }} done{% endif %}
+            {%- elif plan.practised %}Nothing is due today.
+            {%- else %}What to revise today. Your weakest topics get the most time.{% endif %}</p>
+        {% if plan.exam %}
+        <p class="exam-line">{{ icons.icon("calendar", 20) }}<span>{% if plan.days_left == 0 %}<strong>It's exam day.</strong> Good luck!{% else %}<strong>{{ plan.days_left }} day{{ "s" if plan.days_left != 1 }}</strong> until your exam ({{ plan.exam_short }}){% endif %}</span></p>
+        {% endif %}
+    </div>
+    {% if newcomer %}<a class="btn" href="/">Add your notes</a>{% elif not plan.all_done %}{{ e.ellie("plan", 132) }}{% endif %}
+</div>
+
+{% if saved %}<p class="notice" role="status">Saved. Here's your new plan.</p>{% endif %}
+
+{% if newcomer %}
+{# Someone new: a picture of what this page does. All of it is an example, so it's hidden from screen
+   readers, which get one sentence instead. The real button is above it, next to the title. #}
+<p class="sr-only">How it works: your notes become topics. The topics you score lowest on get the most time. You take a quiz on each one, and it comes back after 1 day, then 3, then 7.</p>
+<div class="tour-box">
+<section class="card tour" id="tour" aria-hidden="true">
+    <span class="tour-label">Example plan</span>
+    <div class="tour-scene tour-notes">
+        <p class="tour-title">Notes</p>
+        <p class="tour-say">Ellie splits them into topics.</p>
+        <div class="tour-paper">
+            {% for icon in ("volcano", "waves", "leaf") %}<div class="tour-block"><span class="tour-pic">{{ icons.icon(icon, 20) }}</span><span class="tour-lines"><i></i><i></i></span></div>{% endfor %}
+        </div>
+    </div>
+    <span class="tour-arrow a1">{{ icons.icon("arrow-right", 26) }}</span>
+    <div class="tour-scene tour-today">
+        <p class="tour-title">Today</p>
+        <p class="tour-say">Low scores in past quizzes get more time.</p>
+        <div class="tour-rows">
+            {% for icon, name, score, colour, mins in (("volcano", "Volcanoes", "3/10", "low", 15), ("waves", "Rivers", "6/10", "mid", 10), ("leaf", "Plants", "9/10", "high", 5)) %}
+            <div class="tour-row"><span class="tour-pic">{{ icons.icon(icon, 20) }}</span><span class="tour-name">{{ name }}<span class="tour-score {{ colour }}">Last: {{ score }}</span></span>{{ clock(mins) }}<b>{{ mins }} min</b></div>
+            {% endfor %}
+        </div>
+    </div>
+    <span class="tour-arrow a2">{{ icons.icon("arrow-right", 26) }}</span>
+    <div class="tour-scene tour-quiz">
+        <p class="tour-title">Quiz</p>
+        <p class="tour-say">Do better and get a new score.</p>
+        <div class="tour-card"><span class="tour-pic">{{ icons.icon("volcano", 20) }}</span><span class="tour-mark"><span class="tour-ask">?</span><span class="tour-score high">8/10</span></span><i></i><i class="right">{{ icons.icon("check", 14) }}</i><i></i></div>
+    </div>
+    <span class="tour-arrow a3">{{ icons.icon("arrow-right", 26) }}</span>
+    <div class="tour-scene tour-back">
+        <p class="tour-title">Volcanoes again</p>
+        <p class="tour-say">It comes back before you forget it.</p>
+        <div class="tour-days">
+            {{ e.ellie("plan", 104) }}
+            <div class="tour-stops">
+                {% for when in ("1 day", "3 days", "7 days") %}<span class="tour-stop"><span class="tour-pic">{{ icons.icon("volcano", 20) }}</span>{{ when }}</span>{% endfor %}
+            </div>
+        </div>
+    </div>
+</section>
+<button type="button" class="tour-replay js-only" id="tour-replay" aria-label="Play the example again">{{ icons.icon("rotate-ccw", 16) }} Replay</button>
+</div>
+{% else %}
+<section class="card" aria-label="Topics for today">
+    {% if plan.all_done %}
+    <div class="plan-done">
+        {{ e.ellie("celebrate", 120, "Ellie celebrating", "once") }}
+        <div>
+            <h2>All done today!</h2>
+            <p class="muted">{% if plan.coming %}Ellie will bring your topics back at the right time, so you can stop here.{% else %}You can stop here.{% endif %}</p>
+        </div>
+    </div>
+    {% endif %}
+    {% if plan.today %}
+    <ol class="plan-list">
+        {% for t in plan.today %}
+        {{ plan_item(t, loop.index, plan.first) }}
+        {% endfor %}
+    </ol>
+    {% if plan.also %}<p class="muted plan-more">You also did {{ plan.also | join(", ") }} today.</p>{% endif %}
+    {% if plan.bonus %}
+    <h2 class="bonus-title">Want to do a bit more?</h2>
+    <ol class="plan-list">{% for t in plan.bonus %}{{ plan_item(t, plan.today | length + loop.index, plan.first) }}{% endfor %}</ol>
+    {% elif plan.extra %}
+    <p class="muted plan-more">{{ plan.extra | length }} more topic{{ "s are" if plan.extra | length != 1 else " is" }} waiting: {{ plan.extra[:4] | join(", ") }}{{ " and more" if plan.extra | length > 4 }}. <a href="#choices">Add more time</a> to fit in more today.</p>
+    {% endif %}
+    {% elif plan.practised %}
+    <h2>You're up to date</h2>
+    <p>{% if plan.coming %}Your next topic comes back <strong>{{ plan.coming[0].when | lower if plan.coming[0].when == "Tomorrow" else "on " ~ plan.coming[0].when }}</strong>. Leaving a gap is part of the plan: it helps you remember for longer.{% else %}Add some notes to give Ellie something new to plan.{% endif %}</p>
+    <div class="actions"><a class="btn btn-secondary" href="/">Add notes</a><a class="btn btn-secondary" href="/progress">See your progress</a></div>
+    {% elif plan.has_notes %}
+    <h2>Take a quiz first</h2>
+    <p>Ellie needs one quiz on your notes before she can plan. Open your notes and press Test me on this.</p>
+    <div class="actions"><a class="btn" href="/">Back to home</a></div>
+    {% endif %}
+</section>
+{% endif %}
+
+{% if plan.coming %}
+<section class="card">
+    <h2>Coming back</h2>
+    <ol class="stops">
+        {% for c in plan.coming[:4] %}
+        <li><strong>{{ c.when }}</strong><span>{{ c.topics[:4] | join(", ") }}{{ " and " ~ (c.topics | length - 4) ~ " more" if c.topics | length > 4 }}</span></li>
+        {% endfor %}
+    </ol>
+    <p class="muted small">Do well and the gap gets longer. Find it hard and it comes back sooner.</p>
+</section>
+{% endif %}
+
+{# Time and exam date: nothing to set until there's something to plan #}
+{% if not newcomer or problem or saved or plan.exam or plan.exam_past %}
+<details class="card plan-settings" id="choices"{% if problem or plan.exam_past %} open{% endif %}>
+    <summary><span><strong>{{ plan.minutes }} minutes a day</strong> · {% if plan.exam %}exam on {{ plan.exam_short }}{% else %}no exam date{% endif %}</span><span class="why-toggle">Change {{ icons.icon("chevron-down", 16) }}</span></summary>
+    {% if problem %}<p class="error-box" role="alert">{{ problem }}</p>{% endif %}
+    {% if plan.exam_past %}<p class="notice">Your exam on {{ plan.exam_text }} has gone. Hope it went well! Add your next one, or leave the date empty.</p>{% endif %}
+    <form method="POST" action="/plan/settings">
+        <fieldset class="choice-group">
+            <legend>How long do you want to revise each day?</legend>
+            <div class="chips">
+                {% for m in minute_choices %}
+                <label class="chip"><input type="radio" name="minutes" value="{{ m }}"{% if m == plan.minutes %} checked{% endif %}><span>{{ m }} min</span></label>
+                {% endfor %}
+            </div>
+        </fieldset>
+        <div class="field">
+            <label class="field-label" for="exam">Next exam (if you have one)</label>
+            <input class="text-input exam-input" type="date" id="exam" name="exam" min="{{ first_day }}" value="{{ plan.exam.isoformat() if plan.exam else '' }}" aria-describedby="exam-hint">
+            <p class="hint" id="exam-hint">Topics come back sooner when an exam is close. No exam? Leave this empty.</p>
+        </div>
+        <div class="actions"><button type="submit" class="btn">Save</button></div>
+    </form>
+</details>
+{% endif %}
+
+{% set trick_topic = (tricks | selectattr("id", "equalto", new_trick) | map(attribute="topic") | first) or plan.first %}
+{% if plan.all_topics or tricks %}
+<section class="card" id="tricks">
+    <h2>Memory tricks</h2>
+    <p class="muted">Pick a topic and Ellie makes up something silly to help it stick, using your own notes.</p>
+    {% if sorry %}<p class="error-box" role="alert">{{ sorry }}</p>{% endif %}
+    {% if plan.all_topics %}
+    <form method="POST" action="/plan/trick" class="trick-form" data-busy="Ellie is thinking of a memory trick..." data-busy-pose="idea">
+        <label class="field-label" for="trick-topic">Topic</label>
+        <div class="field-row">
+            <select class="text-input" id="trick-topic" name="topic">
+                {% for name in plan.all_topics %}<option{% if name == trick_topic %} selected{% endif %}>{{ name }}</option>{% endfor %}
+            </select>
+            <button type="submit" class="btn btn-secondary btn-small">Make a trick</button>
+        </div>
+    </form>
+    {% endif %}
+    {% for t in tricks %}
+    <article class="trick{{ ' is-new' if t.id == new_trick }}" id="trick-{{ t.id }}">
+        <h3>{{ t.topic }}</h3>
+        <p>{{ t.picture | code }}</p>
+        {% if t.means %}<p class="muted">{{ t.means | code }}</p>{% endif %}
+        {% if t.phrase %}<p class="trick-phrase"><strong>{{ t.phrase }}</strong><span class="muted">First letters for: {{ t["items"] | replace(";", ",") }}</span></p>{% endif %}
+        <div class="trick-actions">
+            {{ trick_button(t.topic, "Try another") }}
+            <form method="POST" action="/plan/trick/remove"><input type="hidden" name="id" value="{{ t.id }}"><button type="submit" class="quiet-link">Remove<span class="sr-only"> the trick for {{ t.topic }}</span></button></form>
+        </div>
+    </article>
+    {% endfor %}
+    {% if tricks %}<p class="muted small">AI makes these, so check them against your notes. A trick is a helper: testing yourself is what makes it last.</p>{% endif %}
+</section>
+{% endif %}
+
+{# Folded, so the plan is what you see first. Links to it open it. #}
+<details class="guide" id="how-to-revise">
+    <summary><h2>How to revise so it sticks</h2><span class="why-toggle">Show {{ icons.icon("chevron-down", 16) }}</span></summary>
+    <ul class="guide-list">
+        {% for icon, title, why, how in guide %}
+        <li><span class="step-icon">{{ icons.icon(icon, 24) }}</span><div><h3>{{ title }}</h3><p>{{ why }}</p><p class="muted">{{ how }}</p></div></li>
+        {% endfor %}
+    </ul>
+    <p class="notice"><strong>What to do less of.</strong> {{ skip }}</p>
+    <p class="muted small">Where this comes from: <a href="https://www.psychologicalscience.org/news/releases/which-study-strategies-make-the-grade.html" target="_blank" rel="noopener">a review of ten ways to study (2013)<span class="sr-only"> (opens in a new tab)</span></a> and <a href="https://pubmed.ncbi.nlm.nih.gov/19076480/" target="_blank" rel="noopener">a study of the best gaps between sessions (2008)<span class="sr-only"> (opens in a new tab)</span></a>.</p>
+</details>
+{% endblock %}
+
+{% block scripts %}
+<script>
+    // Links to a folded section open it
+    function openLinked() {
+        var box = location.hash.length > 1 && document.getElementById(location.hash.slice(1));
+        if (box && box.tagName === "DETAILS") { box.open = true; box.scrollIntoView(); }
+    }
+    window.addEventListener("hashchange", openLinked);
+    openLinked();
+
+    // Stacked on a phone, the last part of the picture is further down, so it waits until you reach it
+    var tour = document.getElementById("tour");
+    if (tour && window.IntersectionObserver && getComputedStyle(tour).gridTemplateColumns.split(" ").length === 1) {
+        var last = tour.querySelector(".tour-back");
+        last.classList.add("wait");
+        new IntersectionObserver(function (seen, watch) {
+            if (seen[0].isIntersecting) { last.classList.remove("wait"); watch.disconnect(); }
+        }, { threshold: 0.5 }).observe(last);
+    }
+    var again = document.getElementById("tour-replay");
+    if (again) again.addEventListener("click", function () {
+        tour.getAnimations({ subtree: true }).forEach(function (a) { a.cancel(); a.play(); });
+    });
+</script>
+{% endblock %}

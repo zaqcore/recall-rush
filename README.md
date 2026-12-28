@@ -57,6 +57,8 @@ She's drawn in code (SVG) and animated with CSS, so she stays sharp at any size.
 - **A weekly leaderboard, only if you join.** Race your year group or everyone, starting fresh every Monday. It's off until you choose to join, it never shows who came last, and it needs 3 quizzes on 2 different days, so fake accounts can't fill it.
 - **Accounts without an email.** Pick your year group, a username and a password. There's no email or real name, and a one-time recovery code gets you back in if you forget your password. Or tap "Try without an account" and make one later: what you did as a guest moves into it.
 - **Safe usernames, checked twice.** A word list checks names as you type: swearing, sexual words, violence and terrorism, hate, drugs, self-harm and bullying, even when hidden (`k1ll`, `fuuuck`, `terroristbomber`), plus long numbers that could be a phone number. Then, when you press Create account, Groq's safety model `gpt-oss-safeguard-20b` judges the name against a written rulebook for a site used by children. If the AI is busy, the name waits and is checked again later. Any account whose name fails, even an old one, must pick a new name before carrying on. "Suggest one" offers made-up names like BraveOtter42.
+- **A plan for today.** The My plan page works out what to revise from your own scores: weak topics get the most time, and each topic comes back after 1, 3, 7, 14 then 30 days (sooner if you add an exam date). "Quiz me" tests one topic, and gets harder as you improve.
+- **Memory tricks and how to revise.** Ellie makes a silly picture or first-letter phrase from your notes (the app checks that the letters really match), plus short, research-backed advice and a tip of the day.
 - **Protected sign-ins.** New passwords need 8 characters with a capital, a small letter, a number and a special character, and are checked against 10,000 common ones, so `P@ssw0rd1!` is refused. They're stored scrambled (scrypt). Five wrong tries lock a username for 15 minutes, new accounts are limited per device and per connection each day, and a Cloudflare Turnstile bot check guards sign-up.
 - **Your own Settings.** Tap your badge for a menu with Settings, Accessibility, Light / Dark and Sign out, plus your rank. Guests get a badge too, with Create account and Sign in. Settings has your year group and learning style, Change password (which signs out any other device), a new recovery code, and Delete account, which removes your account and everything in it after an "Are you sure?" from nervous Ellie.
 - **Keeps your data private.** Your notes, quizzes and progress are only shown to you. The [privacy page](https://recall-rush.onrender.com/privacy) says in plain words what's kept.
@@ -152,6 +154,7 @@ accounts.py             create account, sign in and out, recovery codes, limits,
 rewards.py              points, ranks, streaks, the leaderboard and its admin page
 accessibility.py        colours, text size, motion and font choices
 usernames.py            username rules, the word filter and name ideas
+plan.py                 today's plan, when each topic comes back, memory tricks, tips
 passwords.py            which new passwords are allowed (rules plus 10,000 common ones to refuse)
 moderation.py           the AI safety check on usernames, with its written policy
 tools/try_name_check.py try the AI username check with your own key
@@ -164,6 +167,7 @@ templates/
   result.html           revision notes
   quiz.html             the quiz
   score.html            results after a quiz
+  plan.html             the My plan page
   progress.html         every topic, weakest first
   leaderboard.html      the weekly leaderboard
   admin.html            take a name off the leaderboard (only for the admin)

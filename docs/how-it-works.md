@@ -330,3 +330,24 @@ After the freeze, every line of code was read again and the site was used like a
 ### If someone asks you about it
 
 > "The tests passed, but real use found problems, so I added a different kind of test: one that starts the site exactly like my host does and goes through a whole evening as a careless student. The most important find was that notes about HTML ran as HTML, which is a cross-site scripting hole. I fixed it with an allow-list."
+
+## Phase 12: Ellie's revision help
+
+**What it does.** The new **My plan** page answers "what should I revise today, and for how long?"
+
+- **`plan.py`** has all the rules. The plan itself isn't saved anywhere: it's worked out from the quizzes you've taken, like ranks and streaks, so it can never disagree with your scores. Only your minutes a day and exam date are saved.
+- **When a topic comes back.** 1 day after its first quiz, then 3, 7, 14 and 30 days. Under 60% sends it back to 1 day. This is called **spaced repetition**: a gap makes your brain work to remember, and that's what makes it last.
+- **Exam dates.** A gap is never longer than a third of the days left, so topics come round again before the exam.
+- **Sharing out the time.** Weak topics get 15 to 20 minutes, new ones 10 to 15, and strong ones 5 to 10. If everything has had enough, the plan finishes early instead of filling the time.
+- **The plan holds still.** It's worked out as things stood this morning, so topics are ticked off as you go and don't swap places.
+- **Quiz me** sends only that topic's part of your notes to the AI. It's an easy quiz under 40%, hard from 85%, and medium in between.
+- **Memory tricks.** AI often gets first-letter phrases wrong, so the app checks each letter against its list and throws the phrase away if they don't match. Each person can make 10 a day, because the free AI is shared.
+- **The advice** comes from a review of ten ways to study (Dunlosky and others, 2013) and a study of the best gaps (Cepeda and others, 2008). Both are linked on the page. That review rated memory tricks low on their own, so the page calls them a helper and puts testing yourself first.
+
+**Explaining the page to someone new.** Before you have any notes, the page shows an example plan in four steps: Notes, Today, Quiz, Volcanoes again. Time is drawn as a slice of a clock face, because people testing the page read bars as progress. Each step moves once, in order, and there's a Replay button. With less motion switched on, the finished picture is simply there.
+
+**A bug found on the way.** A topic you did that hadn't fitted into today's time disappeared from the page. It's now listed under "You also did".
+
+**How to explain it in an interview:**
+
+> "The app already knew which topics each student was weak on, so I turned that into a daily plan using spaced repetition. The schedule is calculated from quiz results instead of being stored, so there's only one source of truth. I don't trust the AI's memory phrases either: the code checks every first letter before showing one."

@@ -1,6 +1,7 @@
 {% extends "base.html" %}
 {% import "_topics.html" as topics %}
 {% import "_ranks.html" as ranks %}
+{% import "_icons.html" as icons %}
 {% import "_quiz_setup.html" as qs with context %}
 
 {% block title %}Your score: {{ score }}/{{ total }} - Recall Rush{% endblock %}
@@ -14,6 +15,16 @@
 
 {% if level_up %}
 {{ topics.level_up_banner(level_up) }}
+{% endif %}
+
+{% if back %}
+<section class="card today-strip" aria-label="When to come back">
+    <div class="today-row">
+        {{ icons.icon("calendar", 26) }}
+        <p><strong>When to come back:</strong> {% for when, names in back %}{{ names | join(", ") }} {{ when | lower if when == "Tomorrow" else "on " ~ when }}{{ "; " if not loop.last }}{% endfor %}. <span class="muted">Ellie will remind you in your plan.</span></p>
+        <a class="btn {{ 'btn-secondary' if not focus }} btn-small" href="/plan">{{ "Back to today's plan" if focus else "See today's plan" }}</a>
+    </div>
+</section>
 {% endif %}
 
 {{ topics.revise_box(breakdown, note_id) }}

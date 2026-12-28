@@ -20,6 +20,7 @@
         <h1>Leaderboard</h1>
         <p class="page-sub">This week's points. Everyone starts again on Monday {{ reset_day.day }} {{ reset_day.strftime("%b") }}.</p>
     </div>
+    {% if signed_in and board.top %}{{ e.ellie("podium", 112) }}{% endif %}
 </div>
 
 {% if done == "joined" and joined %}<p class="notice cleared" role="status">You've joined! {% if needed %}You'll appear once you've done a little more (see below).{% else %}Good luck this week.{% endif %}</p>{% endif %}
@@ -27,7 +28,7 @@
 
 {% if not signed_in %}
 <section class="card board-invite">
-    {{ e.ellie("happy", 130) }}
+    {{ e.ellie("podium", 160) }}
     <div>
         <h2>See how your year group is doing</h2>
         <p>Make an account to see the leaderboard, and join it if you want to. The points you've earned as a guest come with you.</p>
@@ -78,7 +79,7 @@
     {% endif %}
     {% else %}
     <div class="empty-state empty-big">
-        {{ e.ellie("grow", 150, "Ellie watching an empty chart fill up") }}
+        {{ e.ellie("podium", 170, "Ellie on a winner's podium, lifting a trophy") }}
         <p>Nobody has scored yet this week{{ "" if group == "everyone" else " in your year group" }}. The first place is up for grabs!</p>
         <a class="btn" href="/">Start revising</a>
     </div>

@@ -77,6 +77,14 @@ TABLES = [
     "CREATE TABLE IF NOT EXISTS point_events ("
     "id {id}, user_id TEXT NOT NULL, attempt_id INTEGER NOT NULL, points INTEGER NOT NULL, "
     "day TEXT NOT NULL, at TEXT NOT NULL)",
+
+    # My plan page: minutes a day and the next exam date (the plan itself is worked out, not saved),
+    # the memory tricks Ellie has made, and how many were made today.
+    "CREATE TABLE IF NOT EXISTS plan_settings (user_id TEXT PRIMARY KEY, minutes INTEGER NOT NULL, exam_date TEXT)",
+    "CREATE TABLE IF NOT EXISTS memory_tricks ("
+    "id {id}, user_id TEXT NOT NULL, note_id INTEGER NOT NULL, topic TEXT NOT NULL, picture TEXT NOT NULL, "
+    "means TEXT NOT NULL, phrase TEXT NOT NULL, items TEXT NOT NULL, created_at TEXT NOT NULL)",
+    "CREATE TABLE IF NOT EXISTS trick_counts (user_id TEXT PRIMARY KEY, day TEXT NOT NULL, made INTEGER NOT NULL)",
 ]
 
 # Columns added as the app grew. Older databases get them here; old data is kept.
@@ -94,6 +102,7 @@ ADDED_COLUMNS = [
     ("topic_links", "version", "INTEGER"),
     ("topic_links", "title", "TEXT"),
     ("quizzes", "user_id", "TEXT"),
+    ("quizzes", "focus", "TEXT"),     # the one topic it was about, if it came from "Quiz me" on the My plan page
     # The leaderboard: on_board is 1 only if you chose to join; board_blocked is set by the admin
     ("accounts", "on_board", "INTEGER"),
     ("accounts", "board_blocked", "INTEGER"),
@@ -123,6 +132,7 @@ INDEXES = [
     "CREATE UNIQUE INDEX IF NOT EXISTS points_attempt ON point_events (attempt_id)",
     "CREATE INDEX IF NOT EXISTS points_user ON point_events (user_id, day)",
     "CREATE INDEX IF NOT EXISTS points_day ON point_events (day)",
+    "CREATE INDEX IF NOT EXISTS tricks_user ON memory_tricks (user_id)",
 ]
 
 

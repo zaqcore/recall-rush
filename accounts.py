@@ -52,7 +52,7 @@ TURNSTILE_SITE_KEY = os.getenv("TURNSTILE_SITE_KEY", "")
 TURNSTILE_SECRET_KEY = os.getenv("TURNSTILE_SECRET_KEY", "")
 
 # Everything a visitor owns, so a guest's work can move into their account
-OWNED_TABLES = ("notes", "quiz_attempts", "quizzes", "point_events")
+OWNED_TABLES = ("notes", "quiz_attempts", "quizzes", "point_events", "memory_tricks")
 
 NAME_TRIES = 5            # AI-checked usernames per browser...
 NAME_TRY_MINUTES = 10     # ...in this many minutes, so nobody can use up the AI's small limit
@@ -207,6 +207,10 @@ def move_guest_data(db, from_uid, to_uid):
     for table in OWNED_TABLES:
         db.execute(f"UPDATE {table} SET user_id = ? WHERE user_id = ?", (to_uid, from_uid))
     db.execute("DELETE FROM progress_resets WHERE user_id = ?", (from_uid,))
+    # Minutes a day and exam date: the account's own choices win; a guest's are used if it has none
+    db.execute("UPDATE plan_settings SET user_id = ? WHERE user_id = ? "
+               "AND NOT EXISTS (SELECT 1 FROM plan_settings p WHERE p.user_id = ?)", (to_uid, from_uid, to_uid))
+    db.execute("DELETE FROM plan_settings WHERE user_id = ?", (from_uid,))
 
 
 def ai_check_allowed():
@@ -621,7 +625,8 @@ def delete_everything(db, account):
     db.execute(f"DELETE FROM question_results WHERE attempt_id IN ({attempts})", (uid,))
     db.execute(f"DELETE FROM attempt_tips WHERE attempt_id IN ({attempts})", (uid,))
     db.execute(f"DELETE FROM topic_links WHERE note_id IN ({notes})", (uid,))
-    for table in ("quiz_attempts", "quizzes", "notes", "progress_resets", "point_events"):
+    for table in ("quiz_attempts", "quizzes", "notes", "progress_resets", "point_events",
+                  "plan_settings", "memory_tricks", "trick_counts"):
         db.execute(f"DELETE FROM {table} WHERE user_id = ?", (uid,))
     db.execute("DELETE FROM sign_in_attempts WHERE username_key = ?", (account["username_key"],))
     db.execute("DELETE FROM accounts WHERE id = ?", (account["id"],))

@@ -22,6 +22,7 @@ from pptx import Presentation
 
 load_dotenv()
 import accessibility
+import plan
 import rewards
 import accounts   # after load_dotenv, so it can read the bot-check keys from .env
 
@@ -303,6 +304,14 @@ def get_topic_list(revision_html):
         if name and name not in topics:
             topics.append(name)
     return topics
+
+
+def topic_text(revision_html, topic):
+    """Only this topic's part of the notes, as plain text ("" if it isn't in them)."""
+    for part in re.split(r"(?=<h2[^>]*>)", revision_html):
+        if topic in get_topic_list(part):
+            return notes_as_text(part).strip()
+    return ""
 
 
 class NotesCleaner(HTMLParser):
@@ -1246,8 +1255,9 @@ def index():
         (current_user(),),
     ).fetchone()
     mine = rewards.summary(db, current_user())
+    today = plan.make_plan(db, current_user(), get_topic_list)
     db.close()
-    return render_template("index.html", last=last, mine=mine)
+    return render_template("index.html", last=last, mine=mine, plan=today, tip=plan.tip_of_the_day())
 
 
 # The browser-tab icon: a simpler Ellie with chunky features, so she still reads at 16 px
@@ -1338,6 +1348,86 @@ def save_settings():
     return redirect("/?saved=1")
 
 
+# ---------------------------------------------------------------- the My plan page
+
+SORRY = {   # why a memory trick couldn't be made
+    "limit": f"That's {plan.TRICKS_A_DAY} memory tricks today, which is the most Ellie can make. She'll have more tomorrow.",
+    "topic": "Ellie can't find that topic in your notes any more. Try another one.",
+    "empty": "Ellie couldn't think of a good trick this time. Try again, or pick another topic.",
+    "busy": "The free AI is busy or used up for now, so Ellie couldn't make a trick. Your plan and quizzes so far are safe. Try again later.",
+}
+
+
+def show_plan(problem="", status=200):
+    db = get_db()
+    today = plan.make_plan(db, current_user(), get_topic_list)
+    tricks = plan.tricks_for(db, current_user())
+    db.close()
+    return render_template(
+        "plan.html", plan=today, tricks=tricks, guide=plan.GUIDE, skip=plan.SKIP, minute_choices=plan.MINUTES, problem=problem,
+        sorry=SORRY.get(request.args.get("sorry", "")), saved=bool(request.args.get("saved")),
+        new_trick=request.args.get("trick", type=int), first_day=rewards.today().isoformat(),
+    ), status
+
+
+@app.route("/plan")
+def plan_page():
+    return show_plan()
+
+
+@app.route("/plan/settings", methods=["GET", "POST"])
+def plan_settings():
+    if request.method == "GET":
+        return redirect("/plan")
+    db = get_db()
+    problem = plan.save_choices(db, current_user(), request.form.get("minutes", type=int), request.form.get("exam", "").strip())
+    db.close()
+    return show_plan(problem, 400) if problem else redirect("/plan?saved=1", code=303)
+
+
+@app.route("/plan/trick", methods=["GET", "POST"])
+def make_trick():
+    """Ask the AI for a memory trick about one topic, made only from this person's own notes."""
+    if request.method == "GET":
+        return redirect("/plan")
+    topic, uid = request.form.get("topic", "").strip(), current_user()
+    db = get_db()
+    left = plan.tricks_left(db, uid)
+    # The newest notes that have this topic
+    notes = db.execute("SELECT id, revision_html FROM notes WHERE user_id = ? ORDER BY id DESC", (uid,)).fetchall()
+    db.close()
+    note_id, text = next(((n["id"], topic_text(n["revision_html"], topic)) for n in notes
+                          if topic in get_topic_list(n["revision_html"])), (None, ""))
+    if not text:
+        return redirect("/plan?sorry=topic#tricks", code=303)
+    if left <= 0:
+        return redirect("/plan?sorry=limit#tricks", code=303)
+    try:
+        trick = plan.read_trick(call_helper(*plan.trick_prompt(topic, text[:4000]), 900).replace("\x00", ""))
+    except Exception as err:
+        print(f"Memory trick not made: {type(err).__name__}", flush=True)
+        return redirect("/plan?sorry=busy#tricks", code=303)
+    db = get_db()
+    plan.count_trick(db, uid)
+    db.commit()
+    if not trick:
+        db.close()
+        return redirect("/plan?sorry=empty#tricks", code=303)
+    trick_id = plan.save_trick(db, uid, note_id, topic, trick)
+    db.close()
+    return redirect(f"/plan?trick={trick_id}#trick-{trick_id}", code=303)
+
+
+@app.route("/plan/trick/remove", methods=["GET", "POST"])
+def remove_trick():
+    if request.method == "POST":
+        db = get_db()
+        db.execute("DELETE FROM memory_tricks WHERE id = ? AND user_id = ?", (request.form.get("id", type=int), current_user()))
+        db.commit()
+        db.close()
+    return redirect("/plan#tricks", code=303)
+
+
 @app.route("/set-level", methods=["POST"])
 def set_level():
     """Old address for the year-group form, kept so old pages still work."""
@@ -1426,8 +1516,14 @@ def quiz():
     try:
         topics = get_topic_list(note["revision_html"])
         source = notes_as_text(note["revision_html"]).strip() or note["original_text"]
+        focus = request.form.get("topic", "").strip()[:200]      # "Quiz me" on the My plan page: one topic only
+        if focus:
+            source, topics = topic_text(note["revision_html"], focus) or source, [focus]
         raw = get_quiz_questions(source, topics, num_questions, difficulty)
         questions = parse_quiz(raw, topics, limit=num_questions)
+        if focus:
+            for q in questions:      # so it counts for the right topic, whatever the AI called it
+                q["topic"] = focus
 
         if not questions:
             return render_template(
@@ -1438,10 +1534,10 @@ def quiz():
 
         db = get_db()
         quiz_id = db.insert(
-            "INSERT INTO quizzes (note_id, num_questions, difficulty, questions_json, created_at, user_id) "
-            "VALUES (?, ?, ?, ?, ?, ?)",
+            "INSERT INTO quizzes (note_id, num_questions, difficulty, questions_json, created_at, user_id, focus) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?)",
             (note["id"], num_questions, difficulty, json.dumps(questions),
-             datetime.now().isoformat(), current_user()),
+             datetime.now().isoformat(), current_user(), focus or None),
         )
         db.commit()
         db.close()
@@ -1481,7 +1577,7 @@ def show_quiz(quiz_id):
     response = make_response(render_template(
         "quiz.html",
         questions=json.loads(quiz_row["questions_json"]),
-        topic=note["topic"] if note else "General",
+        topic=quiz_row["focus"] or (note["topic"] if note else "General"),
         quiz_id=quiz_id,
         difficulty_label=DIFFICULTIES.get(quiz_row["difficulty"], ""),
     ))
@@ -1516,7 +1612,7 @@ def submit_quiz():
     note = db.execute("SELECT * FROM notes WHERE id = ? AND user_id = ?",
                       (quiz_row["note_id"], current_user())).fetchone()
     note_id = note["id"] if note else None
-    topic = note["topic"] if note else "General"
+    topic = quiz_row["focus"] or (note["topic"] if note else "General")
     difficulty = quiz_row["difficulty"]
 
     score = 0
@@ -1571,6 +1667,9 @@ def submit_quiz():
         db.commit()
         db.close()
     links = get_links(note_id, [row["topic"] for row in breakdown], session.get("level"))
+    db = get_db()
+    back = plan.comes_back(db, current_user(), [row["topic"] for row in breakdown])
+    db.close()
 
     up = level_up(note_id) if note_id else None
     return render_template(
@@ -1584,6 +1683,8 @@ def submit_quiz():
         level_up=(DIFFICULTIES[up[0]], DIFFICULTIES[up[1]]) if up else None,
         setup=quiz_setup_for(note_id),
         reward=reward,
+        back=back,
+        focus=quiz_row["focus"],
     )
 
 
@@ -1605,7 +1706,7 @@ ERASE = {
     "progress": {
         "what": "progress",
         "title": "Erase your progress?",
-        "text": "Your topic scores go back to zero. Your quiz history, points and rank stay.",
+        "text": "Your topic scores go back to zero, and your revision plan starts again. Your quiz history, points and rank stay.",
         "button": "Yes, erase progress",
         "back": "/progress",
         "done": "All cleared! Your progress starts again from your next quiz.",
