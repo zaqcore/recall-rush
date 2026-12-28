@@ -230,8 +230,9 @@ def comes_back(db, user, names):
 
 # ---------------------------------------------------------------- how to revise
 
-# The advice follows a big review of ten ways to study (Dunlosky and others, 2013), which rated
-# practice testing and spacing highest, and a study of the best gaps (Cepeda and others, 2008).
+# The advice follows three recent reviews: testing yourself, spreading out and mixing topics in real
+# classrooms (Ruitenburg and others, 2026), spreading out (Mawson and Kang, 2025), and ten ways to
+# study (Donoghue and Hattie, 2021).
 # (icon, title, why, how to do it here)
 GUIDE = [
     ("target", "Test yourself", "Pulling an answer out of your head makes it stick far better than reading it again.",

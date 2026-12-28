@@ -214,14 +214,14 @@
 
 {# Folded, so the plan is what you see first. Links to it open it. #}
 <details class="guide" id="how-to-revise">
-    <summary><h2>How to revise so it sticks</h2><span class="why-toggle">Show {{ icons.icon("chevron-down", 16) }}</span></summary>
+    <summary><h2>How to revise so it sticks</h2><span class="why-toggle"><span class="when-shut">Show</span><span class="when-open">Hide</span> {{ icons.icon("chevron-down", 16) }}</span></summary>
     <ul class="guide-list">
         {% for icon, title, why, how in guide %}
         <li><span class="step-icon">{{ icons.icon(icon, 24) }}</span><div><h3>{{ title }}</h3><p>{{ why }}</p><p class="muted">{{ how }}</p></div></li>
         {% endfor %}
     </ul>
     <p class="notice"><strong>What to do less of.</strong> {{ skip }}</p>
-    <p class="muted small">Where this comes from: <a href="https://www.psychologicalscience.org/news/releases/which-study-strategies-make-the-grade.html" target="_blank" rel="noopener">a review of ten ways to study (2013)<span class="sr-only"> (opens in a new tab)</span></a> and <a href="https://pubmed.ncbi.nlm.nih.gov/19076480/" target="_blank" rel="noopener">a study of the best gaps between sessions (2008)<span class="sr-only"> (opens in a new tab)</span></a>.</p>
+    <p class="muted small">Where this comes from: <a href="https://doi.org/10.1007/s10648-026-10225-5" target="_blank" rel="noopener">studies in real classrooms (2026)<span class="sr-only"> (opens in a new tab)</span></a>, <a href="https://pmc.ncbi.nlm.nih.gov/articles/PMC12189222/" target="_blank" rel="noopener">a review of spreading out revision (2025)<span class="sr-only"> (opens in a new tab)</span></a> and <a href="https://doi.org/10.3389/feduc.2021.581216" target="_blank" rel="noopener">a review of ten ways to study (2021)<span class="sr-only"> (opens in a new tab)</span></a>.</p>
 </details>
 {% endblock %}
 
@@ -233,6 +233,9 @@
         if (box && box.tagName === "DETAILS") { box.open = true; box.scrollIntoView(); }
     }
     window.addEventListener("hashchange", openLinked);
+    document.addEventListener("click", function (ev) {   // the same link again, after you've hidden it
+        if (ev.target.closest('a[href$="#how-to-revise"]')) setTimeout(openLinked);
+    });
     openLinked();
 
     // Stacked on a phone, the last part of the picture is further down, so it waits until you reach it

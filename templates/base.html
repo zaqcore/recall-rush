@@ -637,7 +637,9 @@
         .guide > summary { list-style: none; cursor: pointer; display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 48px; margin-bottom: 12px; }
         .guide > summary::-webkit-details-marker { display: none; } .guide > summary h2 { margin: 0; }
         .guide:not([open]) > summary { padding: 12px 20px; background: var(--surface); border: 1.5px solid var(--line); border-radius: 20px; }
-        .guide[open] .why-toggle { display: none; }
+        .guide:not([open]) .when-open, .guide[open] .when-shut { display: none; }
+        .guide > summary .why-toggle { flex: none; } .guide > summary:hover .why-toggle { background: var(--soft); }
+        .guide[open] .why-toggle .icon { transform: rotate(180deg); }
         .today-card { display: flex; align-items: center; justify-content: space-between; gap: 14px 24px; border-color: var(--primary); }
         .today-card h2 { margin: 0 0 4px; } .today-card p { margin: 0; } .today-card .btn { flex: none; }
         .guide-list { list-style: none; margin: 0 0 22px; padding: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
