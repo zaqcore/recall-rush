@@ -203,7 +203,10 @@ requirements.txt        Python packages
 
 - Save edits made to the revision notes
 - Optional Google sign-in for 13 and over
-- Ellie's revision help: how long to revise each topic, memory tricks and a revise-again schedule
+- Revision coins earned from quizzes, with a store of avatars and skins to spend them on
+- Site colours and patterns to choose or unlock
+- Daily login rewards
+- Weekly topic quizzes for each key stage, and leaderboards for each subject
 
 ## How I built this
 
