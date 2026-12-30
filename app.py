@@ -117,7 +117,7 @@ TYPE_ORDER = {
     "watch": ["video", "explain", "practice"],
     "practise": ["practice", "explain", "video"],
 }
-LINKS_VERSION = 4  # bump to throw away saved links when the link rules change
+LINKS_VERSION = 5  # bump to throw away saved links when the link rules change
 
 # Trusted revision websites. Links only ever come from these, and every link is a real
 # page that a web search found and we then visited to check.
@@ -186,6 +186,12 @@ CHANNELS = {
     # Short, visual coding videos for beginners. Handle checked with YouTube's own oEmbed on 23 Dec 2026.
     "brocode": {"name": "Bro Code", "handles": ["brocodez"], "levels": ["ks3", "gcse", "alevel", "uni"]},
     "mitocw": {"name": "MIT OpenCourseWare", "handles": ["mitocw"], "levels": ["uni"]},
+    # Spreadsheets and office skills. Handles checked with YouTube's own oEmbed on 29 Dec 2026.
+    "stratvert": {"name": "Kevin Stratvert", "handles": ["kevinstratvert"], "levels": ["ks3", "gcse", "alevel", "uni"]},
+    "techteachers": {"name": "Technology for Teachers and Students", "handles": ["techteachersandstudents"],
+                     "levels": ["ks3", "gcse", "alevel", "uni"]},
+    "simonsezit": {"name": "Simon Sez IT", "handles": ["simonsezit"], "levels": ["gcse", "alevel", "uni"]},
+    "learnfree": {"name": "LearnFree", "handles": ["learnfree_skills"], "levels": ["ks3", "gcse", "alevel", "uni"]},
 }
 LEVEL_WORDS = {"ks3": "KS3", "gcse": "GCSE", "alevel": "A-level", "uni": "university"}
 STRETCH_LEVEL = {"ks3": "gcse", "gcse": "alevel", "alevel": "uni", "uni": "alevel"}
@@ -758,6 +764,12 @@ def search_keywords(topic, phrase):
     return topic_keywords(topic) | (topic_keywords(phrase) - generic)
 
 
+def name_keywords(topic):
+    """The words that make a topic what it is. 'Data' on its own is in too many titles to count."""
+    words = topic_keywords(topic)
+    return (words - {"data"}) or words
+
+
 def page_title(page_html):
     """The text inside a page's <title> tag, in lower case."""
     match = re.search(r"<title[^>]*>(.*?)</title>", page_html, re.IGNORECASE | re.DOTALL)
@@ -887,8 +899,10 @@ def check_video(url, level, keywords=None):
 
 def make_search_phrases(topics, level):
     """Ask the AI for a good web search for each topic (with the school subject in it),
-    plus a wider one to try if the first finds too little."""
-    phrases = {t: (t, t) for t in topics}
+    plus a wider one to try if the first finds too little, and the trusted YouTube
+    channels most likely to teach it. Returns {topic: (search, wider search, [channel names])}."""
+    phrases = {t: (t, t, []) for t in topics}
+    channels = {c["name"].lower(): c["name"] for c in CHANNELS.values() if not level or level in c["levels"]}
     level_text = LEVELS.get(level, "a general learner")
     instructions = (
         f"A learner at this level: {level_text}, is revising these topics:\n"
@@ -896,9 +910,12 @@ def make_search_phrases(topics, level):
         + "\n\nFor each topic write:\n"
         "- SEARCH: a short web search (3 to 7 words) that finds a lesson on exactly this topic. "
         "Include the school subject, for example: evapotranspiration water cycle geography\n"
-        "- BROADER: a wider search for the bigger topic it belongs to, for example: water cycle geography\n\n"
+        "- BROADER: a wider search for the bigger topic it belongs to, for example: water cycle geography\n"
+        "- CHANNELS: the 2 YouTube channels from this list most likely to teach it, best first, "
+        "with a comma between them, or NONE if none of them teach the subject: "
+        + "; ".join(channels.values()) + "\n\n"
         "Reply using EXACTLY this format, one line per topic, with no other text:\n"
-        "TOPIC: topic name copied exactly | SEARCH: search words | BROADER: search words\n"
+        "TOPIC: topic name copied exactly | SEARCH: search words | BROADER: search words | CHANNELS: name, name\n"
     )
     try:
         raw = call_helper("You write web searches for revision topics. Follow the format exactly.",
@@ -918,7 +935,9 @@ def make_search_phrases(topics, level):
             if value.strip():
                 found[key.strip().upper()] = value.strip(" *")
         search = found.get("SEARCH") or topic
-        phrases[topic] = (search, found.get("BROADER") or search)
+        picked = [channels[c.strip(" .").lower()] for c in found.get("CHANNELS", "").split(",")
+                  if c.strip(" .").lower() in channels]
+        phrases[topic] = (search, found.get("BROADER") or search, picked[:2])
     return phrases
 
 
@@ -961,12 +980,34 @@ def search_and_check(topic, phrase, level):
 
     with ThreadPoolExecutor(max_workers=10) as pool:
         checked = [link for link in pool.map(run, jobs) if link]
+    names = name_keywords(topic)   # videos that name the topic itself go before looser matches
+    checked.sort(key=lambda l: l["kind"] == "video" and not any(k in l["title"].lower() for k in names))
     links, used = [], set()
     for link in checked:  # results arrive best first
         if link["site_id"] not in used:
             used.add(link["site_id"])
             links.append(link)
     return links, failed
+
+
+def find_videos(topic, phrase, channels, level):
+    """A second look for a topic with no video. The first search covers all of YouTube, so trusted
+    channels can be crowded out. This one searches for them by name. The checks are the same,
+    and the video's title must name the topic itself."""
+    queries = [f"{topic} {channel}" for channel in channels] or [f"{phrase} explained"]
+    links, used, seen = [], set(), set()
+    for query in queries:
+        urls = [r["url"] for r in web_search(query, ["youtube.com"], 15) or [] if r["url"] not in seen]
+        seen.update(urls)
+        with ThreadPoolExecutor(max_workers=10) as pool:
+            for found in pool.map(lambda url: check_video(url, level, name_keywords(topic)), urls):
+                if found and found[1] not in used:
+                    url, channel, title = found
+                    used.add(channel)
+                    links.append({"site_id": "yt:" + channel, "url": url, "kind": "video", "title": title})
+        if len(links) >= 2:
+            break
+    return links
 
 
 def link_info(site_id):
@@ -1033,6 +1074,15 @@ def get_links(note_id, topics, level, allow_ai=True):
             for topic in very_thin:
                 used = {link["site_id"] for link in found[topic]}
                 found[topic] += [link for link in extra[topic][0] if link["site_id"] not in used]
+
+        # Plenty of pages but no video? Look again, inside the channels we trust.
+        no_video = [t for t in missing if t not in failed and not any(l["kind"] == "video" for l in found[t])]
+        if no_video:
+            with ThreadPoolExecutor(max_workers=5) as pool:
+                extra = dict(zip(no_video, pool.map(
+                    lambda t: find_videos(t, phrases[t][0], phrases[t][2], level), no_video)))
+            for topic in no_video:
+                found[topic] += extra[topic]
 
         db = get_db()
         for topic in missing:

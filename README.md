@@ -94,8 +94,9 @@ So now every link has to pass these checks before it is shown:
 2. **Visit every page.** The page must load, stay on the trusted site after any redirect, not say "not found", and mention the topic itself in its title. Words like "lesson", "KS3" or a subject name don't count. Front pages and search pages are skipped.
 3. **Ask YouTube about every video.** YouTube's free oEmbed service returns the video's real title and channel. The video must exist, belong to a trusted channel and mention the topic.
 4. **Match channels by handle, never by name.** Anyone can call their channel "Cognito", but only one channel owns `@cognitoedu`. Every handle in the list was checked against YouTube.
-5. **Try a wider search when results are thin.** For example, "drainage basin hydrology" for "factors affecting runoff". If a topic still has fewer than two links, one more search is tried one level up, such as GCSE sites for a KS3 learner.
-6. **Show an honest message instead of a broken link.** If nothing passes, the page says no checked websites were found yet.
+5. **Look twice for videos.** YouTube is huge, so trusted channels can be crowded out of the first search. If a topic has no video, a second search looks inside the trusted channels most likely to teach it.
+6. **Try a wider search when results are thin.** For example, "drainage basin hydrology" for "factors affecting runoff". If a topic still has fewer than two links, one more search is tried one level up, such as GCSE sites for a KS3 learner.
+7. **Show an honest message instead of a broken link.** If nothing passes, the page says no checked websites were found yet.
 
 Links are saved for each set of notes, so each topic is only searched once.
 
