@@ -84,7 +84,19 @@ TABLES = [
     "CREATE TABLE IF NOT EXISTS memory_tricks ("
     "id {id}, user_id TEXT NOT NULL, note_id INTEGER NOT NULL, topic TEXT NOT NULL, picture TEXT NOT NULL, "
     "means TEXT NOT NULL, phrase TEXT NOT NULL, items TEXT NOT NULL, created_at TEXT NOT NULL)",
+    # Topics you've cleared from your plan, and when. Practising one again brings it back.
+    "CREATE TABLE IF NOT EXISTS plan_cleared ("
+    "id {id}, user_id TEXT NOT NULL, topic TEXT NOT NULL, cleared_at TEXT NOT NULL)",
     "CREATE TABLE IF NOT EXISTS trick_counts (user_id TEXT PRIMARY KEY, day TEXT NOT NULL, made INTEGER NOT NULL)",
+
+    # Exam practice (see exam.py). state is writing, ready, marking or marked. part counts the parts
+    # written so far, tries the marking goes that got nowhere, and working_until stops two tabs
+    # doing the same piece of work at once.
+    "CREATE TABLE IF NOT EXISTS exams ("
+    "id {id}, user_id TEXT NOT NULL, note_id INTEGER NOT NULL, topic TEXT NOT NULL, focus TEXT, "
+    "num_questions INTEGER NOT NULL, timed INTEGER NOT NULL DEFAULT 0, state TEXT NOT NULL, "
+    "part INTEGER NOT NULL DEFAULT 0, tries INTEGER NOT NULL DEFAULT 0, working_until TEXT, "
+    "questions_json TEXT, answers_json TEXT, marks_json TEXT, attempt_id INTEGER, created_at TEXT NOT NULL)",
 ]
 
 # Columns added as the app grew. Older databases get them here; old data is kept.
@@ -94,6 +106,10 @@ ADDED_COLUMNS = [
     ("quiz_attempts", "user_id", "TEXT"),
     ("quiz_attempts", "difficulty", "TEXT"),
     ("quiz_attempts", "quiz_id", "INTEGER"),
+    ("quiz_attempts", "exam_id", "INTEGER"),   # set if it was exam practice, not a quiz
+    ("exams", "subject", "TEXT"),              # a whole-subject paper, like maths-foundation, with no notes (note_id is 0)
+    ("exams", "choice", "TEXT"),               # for those: which paper, topic or book, like yes (calculator) or macbeth
+    ("exams", "minutes", "INTEGER"),           # your own time limit; empty means exam time
     ("question_results", "options", "TEXT"),
     ("question_results", "explanation", "TEXT"),
     ("question_results", "topic", "TEXT"),
@@ -133,6 +149,8 @@ INDEXES = [
     "CREATE INDEX IF NOT EXISTS points_user ON point_events (user_id, day)",
     "CREATE INDEX IF NOT EXISTS points_day ON point_events (day)",
     "CREATE INDEX IF NOT EXISTS tricks_user ON memory_tricks (user_id)",
+    "CREATE INDEX IF NOT EXISTS cleared_user ON plan_cleared (user_id)",
+    "CREATE INDEX IF NOT EXISTS exams_user ON exams (user_id, created_at)",
 ]
 
 

@@ -1,0 +1,136 @@
+{% extends "base.html" %}
+{% import "_topics.html" as topics %}
+{% import "_icons.html" as icons %}
+{% import "_exam_setup.html" as ex %}
+{% import "_ellie.html" as e %}
+
+{% block title %}Exam paper: {{ score }}/{{ total }} marks - Recall Rush{% endblock %}
+{% block body_class %}quiet{% endblock %}
+
+{# One marked part of a question #}
+{% macro marked(q, answer, mark, n) %}
+{% set full = mark.got == q.marks and mark.by != "you-next" %}
+<div class="your-answer">
+    <h4>Your answer</h4>
+    {% if not answer %}<p class="muted">You left this one blank.</p>{% endif %}
+    {% if answer.tick %}<p class="ticked">You ticked <strong>{{ answer.tick }}</strong>.</p>{% endif %}
+    {% if answer.words %}<p class="your-words">{{ answer.words }}</p>{% endif %}
+    {% if q.kind == "number" and answer %}<p class="final">Answer: <strong>{{ answer.answer or "(you left the answer line empty)" }}</strong> <span aria-hidden="true" class="{{ 'hit-mark' if mark.hits[-1] else 'miss-mark' }}">{{ "✓" if mark.hits[-1] else "✗" }}</span></p>{% endif %}
+</div>
+{% if mark.by == "copied" %}<p class="muted small">This only repeats the question, so it gets no marks. Say what the answer is.</p>
+{% elif mark.by == "wrong-tick" %}<p class="muted small">The right box was <strong>{{ q.tick }}</strong>, so the reason can't get the mark.</p>
+{% elif mark.by == "no-reason" %}<p class="muted small">The mark is for the reason, so ticking a box isn't enough on its own.</p>{% endif %}
+{% if mark.by != "you-next" and not (q.kind == "number" and full) %}
+<h4>Mark scheme{% if q | how_marked %} <span class="muted small">({{ q | how_marked }})</span>{% endif %}</h4>
+<ul class="points">
+    {% for point in q.points %}
+    {% set hit = mark.hits[loop.index0] %}
+    <li class="{{ 'hit' if hit else 'also' if full else 'miss' }}">
+        <span class="point-mark" aria-hidden="true">{{ "✓" if hit else "+" if full else "✗" }}</span>
+        <span><span class="sr-only">{{ "You got this mark:" if hit else "This would count too:" if full else "Missing:" }}</span> {{ point | code }}{% if q.worth %} <span class="worth">{{ q.worth[loop.index0] }} mark{{ "s" if q.worth[loop.index0] != 1 }}</span>{% endif %}
+            {% if mark.why[loop.index0] and (hit or not full) %}<span class="reason">{{ mark.why[loop.index0] | code }}</span>{% endif %}</span>
+    </li>
+    {% endfor %}
+</ul>
+{% endif %}
+{% if q.kind == "number" and full and q.steps %}<details class="how-to"><summary>See how it's worked out</summary><ol>{% for s in q.steps %}<li>{{ s | code }}</li>{% endfor %}</ol></details>{% endif %}
+{% if q.kind == "text" %}<div class="explanation"><strong>A full-mark answer:</strong> <span class="model">{{ q.model | code }}</span></div>{% endif %}
+{% if answer and not (q.kind == "number" and full) %}
+<details class="change-mark" {% if mark.by == "you-next" %}open{% endif %}>
+    <summary>{{ "Mark it yourself" if mark.by == "you-next" else "Not right? Change this mark" }}</summary>
+    <form method="POST" action="/exam/{{ exam['id'] }}/marks">
+        <input type="hidden" name="question" value="{{ n }}">
+        <fieldset>
+            <legend>Tick what your answer shows. Be honest, it's for you!</legend>
+            {% for point in q.points %}
+            <label class="check-row"><input type="checkbox" name="point" value="{{ loop.index0 }}" {% if mark.hits[loop.index0] %}checked{% endif %}> <span>{{ point | code }}</span></label>
+            {% endfor %}
+        </fieldset>
+        <button class="btn btn-secondary btn-small" type="submit">Save my mark</button>
+    </form>
+</details>
+{% endif %}
+{% endmacro %}
+
+{% macro tag(q, mark) %}<span class="tag {{ 'tag-correct' if mark.got == q.marks else ('tag-wrong' if not mark.got else 'tag-part') }}">{{ mark.got }}/{{ q.marks }} mark{{ "s" if q.marks != 1 }}</span>{% endmacro %}
+
+{% block content %}
+{% set percent = (score / total * 100) | round | int if total else 0 %}
+{% set unmarked = marks | selectattr("by", "equalto", "you-next") | list %}
+<section class="card score-card exam-score">
+    <div class="score-art">{{ e.ellie("cap" if percent >= 60 else "encourage", 184, "Ellie throwing her graduation cap" if percent >= 60 else "Ellie cheering you on", "once") }}</div>
+    <div class="score-text">
+        <span class="pill {{ 'pill-reward' if percent == 100 }}">{{ "Full marks!" if percent == 100 else "Great paper!" if percent >= 80 else "Nice work!" if percent >= 60 else "Good practice!" }}</span>
+        <h1 class="score"><span class="sr-only">Your marks: {{ score }} out of {{ total }}</span><span aria-hidden="true" class="ringed"><span class="score-number">{{ score }}/{{ total }}</span><svg viewBox="0 0 200 90" preserveAspectRatio="none" aria-hidden="true"><path d="M150 12 C96 -2 14 8 8 44 C3 82 92 88 140 82 C186 76 202 46 184 26 C168 8 120 4 84 10" pathLength="100"/></svg></span></h1>
+        <p class="score-line">{{ percent }}%. {% if percent == 100 %}Every mark on the paper. Ellie's cap is in the air!{% elif percent >= 60 %}Look at the marks you missed below, and you'll have them next time.{% else %}Every paper you sit makes the next one easier. Start with the topic at the top.{% endif %}</p>
+        <p class="meta">{{ exam["topic"] }}{{ (": " ~ bank.choices[exam["choice"]] if exam["choice"] else "") if bank else " exam paper" }}</p>
+    </div>
+</section>
+
+{% if unmarked %}
+<p class="notice"><strong>Some answers still need marking.</strong> Ellie couldn't mark them this time. Find each one below and tick what your answer shows.</p>
+{% elif marks | selectattr("by", "equalto", "ellie") | list %}
+<p class="notice"><strong>These marks are Ellie's best estimate.</strong> She can get written answers wrong. If a mark looks unfair, you can change it.</p>
+{% endif %}
+
+{% if breakdown | length > 1 or note_id %}
+<section class="card topic-section">
+    <h2>Marks by topic</h2>
+    {% for t in breakdown %}
+    <div class="topic-row">
+        <div class="row-head"><strong>{{ t.topic }}</strong><span class="row-score">{{ t.correct }}/{{ t.total }} ({{ t.percentage }}%)</span></div>
+        <div class="bar"><div class="bar-fill" style="width: {{ t.percentage }}%"></div></div>
+        {% if note_id %}<div class="links"><span class="links-label">Revise on:</span> <a class="site-link notes-link" href="/notes/{{ note_id }}#{{ t.topic | slug }}">Your notes</a></div>{% endif %}
+    </div>
+    {% endfor %}
+    <p class="muted small" style="margin: 12px 0 0;">This counts towards {% if exam["subject"] %}<a href="/progress">Progress</a>{% else %}Progress and <a href="/plan">My plan</a>{% endif %}, but not leaderboard points, because you can change your own marks.</p>
+</section>
+{% endif %}
+
+<h2 class="answers-title">Your paper</h2>
+{% for item in paper %}
+{% set ns = namespace(got=0, todo=false, extra=false) %}
+{% for p in item.parts %}{% if p.at in counted %}{% set ns.got = ns.got + marks[p.at].got %}{% endif %}{% if marks[p.at].by == "you-next" %}{% set ns.todo = true %}{% endif %}{% if p.q.extra %}{% set ns.extra = true %}{% endif %}{% endfor %}
+{% set done = ns.got == item.marks and not ns.todo %}
+<details class="card answer-fold paper-answer" {% if not done %}open{% endif %}>
+    <summary class="result-head"><h3>Question {{ item.number }} <span class="peek">{{ (item.stem or item.parts[0].q.question) | truncate(70) | code }}</span></h3>
+        <span class="fold-right"><span class="why-toggle">{{ icons.icon("chevron-down", 16) }}</span><span class="tag {{ 'tag-correct' if done else ('tag-wrong' if not ns.got else 'tag-part') }}">{{ ns.got }}/{{ item.marks }} mark{{ "s" if item.marks != 1 }}</span></span></summary>
+    {% if ns.extra %}<p class="not-in-notes"><strong>Not in your notes.</strong> A real exam could ask this, so it's worth adding.</p>{% endif %}
+    {% if item.booklet %}<details class="extract"><summary>{{ "Sources booklet" if item.booklet | length > 1 else "Source A" }}</summary><div class="booklet-body">{% for s in item.booklet %}<figure class="source"><figcaption><strong>{{ s.label }}</strong> {{ s["from"] }}</figcaption><blockquote>{{ s.text }}</blockquote></figure>{% endfor %}<p class="source-note">Written for practice by Recall Rush.</p></div></details>{% endif %}
+    {% if item.source %}<details class="extract"><summary>{{ item.source.title }}</summary><div>{{ item.source.text }}</div></details>{% endif %}
+    {% if item.stem %}<p class="ask">{{ item.stem | code }}</p>{% endif %}
+    {{ item.picture | picture }}
+    {% for p in item.parts %}
+    {% if p.at not in counted and not answers[p.at] %}<p class="muted small not-chosen" id="p{{ p.at }}">You didn't choose ({{ p.letter }}): {{ p.q.question | code }}</p>{% else %}
+    <div class="marked-part" id="p{{ p.at }}">
+        <div class="part-head"><p class="ask">{% if p.letter %}<strong class="letter-tag">({{ p.letter }})</strong> {% endif %}{{ p.q.question | code }}</p>{% if p.letter %}{{ tag(p.q, marks[p.at]) }}{% endif %}</div>
+        {% if p.at not in counted %}<p class="muted small">This one isn't counted, because you answered more than you needed to and your other answer got more marks.</p>{% endif %}
+        {% if p.q.hints %}<p class="muted small">Hints you were given: {{ p.q.hints | join("; ") }}.</p>{% endif %}
+        {{ marked(p.q, answers[p.at], marks[p.at], p.at) }}
+    </div>{% endif %}
+    {% endfor %}
+</details>
+{% endfor %}
+
+<div class="actions">
+    {% if exam["subject"] %}<a class="btn" href="/exam-papers?subject={{ exam['subject'] }}">Make another paper</a>{% endif %}
+    {{ ex.exam_setup(note_id, exam_topics, exam["focus"], "Make another paper") }}
+    {% if note_id %}<a class="btn btn-secondary" href="/notes/{{ note_id }}">Review notes</a>{% endif %}
+    <a class="btn btn-secondary" href="/">Back to home</a>
+</div>
+
+<section class="card past-papers">
+    <h2>Want a real past paper?</h2>
+    <p>Ellie's papers are practice ones{{ "" if exam["subject"] else ", made from your notes" }}. Exam boards have real past papers with mark schemes on their own sites:</p>
+    <div class="links">{% for name, url in past_papers %}<a class="site-link" href="{{ url }}" target="_blank" rel="noopener">{{ name }}<span class="sr-only"> (opens in a new tab)</span></a>{% endfor %}</div>
+</section>
+{% endblock %}
+
+{% block scripts %}
+<script>
+    // After changing a mark, open that question again
+    var back = location.hash && document.querySelector(location.hash), fold = back && back.closest("details");
+    if (fold) fold.open = true;
+    if (back) back.scrollIntoView();
+</script>
+{% endblock %}

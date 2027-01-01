@@ -1,5 +1,6 @@
 {% extends "base.html" %}
 {% import "_quiz_setup.html" as qs with context %}
+{% import "_exam_setup.html" as ex %}
 {% import "_ellie.html" as e %}
 
 {% block title %}{% if error %}Something went wrong{% else %}{{ topic }}{% endif %} - Recall Rush{% endblock %}
@@ -33,6 +34,7 @@
 
     <div class="actions">
         {{ qs.quiz_setup(setup, "Test me on this") }}
+        {{ ex.exam_setup(note_id, exam_topics) }}
         <a class="btn btn-secondary" href="/">Add notes</a>
     </div>
 {% endif %}

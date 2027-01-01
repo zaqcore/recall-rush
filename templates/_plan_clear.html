@@ -1,0 +1,24 @@
+{# "Clear topics" on the My plan page: tick what should go, with a warning first.
+   With JavaScript it's a pop-up; without it, the same question opens as a page. #}
+{% import "_ellie.html" as e %}
+
+{% macro question(topics, in_popup=false) %}
+<div class="erase-box">
+    {{ e.ellie("erase", 110, "Ellie nervously holding a big eraser") }}
+    <{{ "h2" if in_popup else "h1" }} id="clear-title">Clear your plan?</{{ "h2" if in_popup else "h1" }}>
+    <p>Ticked topics come off your plan. Untick any you want to keep.</p>
+    <form method="post" action="/plan/clear" id="clear-form">
+        <fieldset class="clear-list">
+            <legend class="sr-only">Topics to clear</legend>
+            {% for name in topics %}<label><input type="checkbox" name="topic" value="{{ name }}" checked><span>{{ name }}</span></label>{% endfor %}
+        </fieldset>
+        <p class="erase-warn">Are you sure? A cleared topic starts again from the beginning.</p>
+        <p class="small">It only comes back if you're quizzed on it again or add new notes on it. Your notes, scores, points and memory tricks stay.</p>
+        <div class="erase-actions">
+            {% if in_popup %}<button type="button" class="btn btn-secondary" data-close autofocus>Keep my plan</button>
+            {% else %}<a class="btn btn-secondary" href="/plan">Keep my plan</a>{% endif %}
+            <button type="submit" class="btn btn-danger-solid" id="clear-yes">Yes, clear {{ "them" if topics | length != 1 else "it" }}</button>
+        </div>
+    </form>
+</div>
+{% endmacro %}

@@ -1,0 +1,41 @@
+{# The formula sheet: the formulas students are given in GCSE Maths (from the government's subject content), in our own layout. #}
+{% macro frac(top, bottom) %}<span class="frac"><span>{{ top }}</span><span class="sr-only"> over </span><span>{{ bottom }}</span></span>{% endmacro %}
+{% macro sheet(higher=false) %}
+<div class="formulas">
+    <section><h3>Area and volume</h3>
+        <p>Trapezium area = {{ frac("1", "2") }} × (<i>a</i> + <i>b</i>) × <i>h</i><span>a and b are the parallel sides, h is the height between them</span></p>
+        <p>Prism volume = area of the end × length</p></section>
+    <section><h3>Circles</h3>
+        <p>Circumference = 2 × π × <i>r</i> = π × <i>d</i></p>
+        <p>Area = π × <i>r</i><sup>2</sup><span>r is the radius, d is the diameter</span></p></section>
+    <section><h3>Right-angled triangles</h3>
+        <p><i>a</i><sup>2</sup> + <i>b</i><sup>2</sup> = <i>c</i><sup>2</sup><span>c is the longest side (the hypotenuse)</span></p>
+        <p>sin <i>x</i> = {{ frac("opposite", "hypotenuse") }}</p><p>cos <i>x</i> = {{ frac("adjacent", "hypotenuse") }}</p><p>tan <i>x</i> = {{ frac("opposite", "adjacent") }}</p></section>
+    <section><h3>Compound interest</h3>
+        <p>Total = <i>P</i> × (1 + {{ frac("r", "100") }})<sup><i>n</i></sup><span>P is the starting amount, r is the interest rate (%), n is how many times it's added</span></p></section>
+    <section><h3>Probability</h3>
+        <p>P(A or B) = P(A) + P(B) − P(A and B)</p>{% if higher %}<p>P(A and B) = P(A given B) × P(B)</p>{% endif %}</section>
+    {% if higher %}<section><h3>Quadratic formula</h3>
+        <p>If <i>ax</i><sup>2</sup> + <i>bx</i> + <i>c</i> = 0, then <i>x</i> = {{ frac("−b ± √(b² − 4ac)", "2a") }}</p></section>
+    <section><h3>Any triangle</h3>
+        <p>Sine rule: {{ frac("a", "sin A") }} = {{ frac("b", "sin B") }} = {{ frac("c", "sin C") }}</p>
+        <p>Cosine rule: <i>a</i><sup>2</sup> = <i>b</i><sup>2</sup> + <i>c</i><sup>2</sup> − 2<i>bc</i> cos <i>A</i></p>
+        <p>Area = {{ frac("1", "2") }} × <i>a</i> × <i>b</i> × sin <i>C</i><span>side a is opposite angle A, and so on</span></p></section>{% endif %}
+</div>
+{% endmacro %}
+{% macro physics() %}
+<div class="formulas">
+    <section><h3>Energy</h3>
+        <p>kinetic energy = 0.5 × mass × speed<sup>2</sup></p><p>gravitational potential energy = mass × gravitational field strength × height</p>
+        <p>elastic potential energy = 0.5 × spring constant × extension<sup>2</sup></p><p>power = energy transferred ÷ time</p><p>efficiency = useful energy out ÷ total energy in</p></section>
+    <section><h3>Heating and matter</h3>
+        <p>density = mass ÷ volume</p><p>change in thermal energy = mass × specific heat capacity × temperature change</p><p>energy for a change of state = mass × specific latent heat</p></section>
+    <section><h3>Electricity</h3>
+        <p>charge = current × time</p><p>potential difference = current × resistance</p><p>power = potential difference × current</p><p>power = current<sup>2</sup> × resistance</p><p>energy transferred = power × time</p><p>energy transferred = charge × potential difference</p></section>
+    <section><h3>Forces and motion</h3>
+        <p>weight = mass × gravitational field strength</p><p>work done = force × distance</p><p>force = spring constant × extension</p><p>distance = speed × time</p><p>acceleration = change in velocity ÷ time</p>
+        <p>final velocity<sup>2</sup> − starting velocity<sup>2</sup> = 2 × acceleration × distance</p><p>force = mass × acceleration</p></section>
+    <section><h3>Waves</h3>
+        <p>wave speed = frequency × wavelength</p><p>period = 1 ÷ frequency</p></section>
+</div>
+{% endmacro %}

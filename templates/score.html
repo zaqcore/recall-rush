@@ -3,6 +3,7 @@
 {% import "_ranks.html" as ranks %}
 {% import "_icons.html" as icons %}
 {% import "_quiz_setup.html" as qs with context %}
+{% import "_exam_setup.html" as ex %}
 
 {% block title %}Your score: {{ score }}/{{ total }} - Recall Rush{% endblock %}
 
@@ -34,6 +35,7 @@
 <div class="actions">
     {% if note_id %}
     {{ qs.quiz_setup(setup, "Retake quiz") }}
+    {{ ex.exam_setup(note_id, exam_topics, focus) }}
     <a class="btn btn-secondary" href="/notes/{{ note_id }}">Review notes</a>
     {% endif %}
     <a class="btn btn-secondary" href="/">Back to home</a>

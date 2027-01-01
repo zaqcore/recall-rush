@@ -3,7 +3,7 @@
 {% import "_ellie.html" as e %}
 {% import "_ranks.html" as ranks %}
 
-{% block title %}Recall Rush - Revise from your own notes{% endblock %}
+{% block title %}Recall Rush - Revision made easier{% endblock %}
 
 {% block content %}
 <section class="greeting">
@@ -22,42 +22,17 @@
 <p class="notice notice-small">You're trying it without an account, so your work stays in this browser. <a href="/signup">Make an account</a> to keep it on any device.</p>
 {% endif %}
 
-{% if online_demo %}
-{% if data_kept %}
-<p class="notice notice-small">This is a free online demo. Your notes and scores are saved {{ "to your account" if account else "for this browser" }}, and the free AI allowance is shared by everyone. Want your own copy? <a href="https://github.com/zaqcore/recall-rush" target="_blank" rel="noopener">Get it from GitHub</a>.</p>
-{% else %}
-<p class="notice notice-small">This is a free online demo. Your notes and scores are cleared when the demo goes to sleep after 15 minutes with no visitors, and the free AI allowance is shared by everyone. To keep your data, <a href="https://github.com/zaqcore/recall-rush" target="_blank" rel="noopener">run it yourself from GitHub</a>.</p>
-{% endif %}
+{% if online_demo and not data_kept %}
+<p class="notice notice-small">This is an online demo. Your notes and scores are cleared when it goes to sleep, after 15 minutes with no visitors. To keep your data, <a href="https://github.com/zaqcore/recall-rush" target="_blank" rel="noopener">run it yourself from GitHub</a>.</p>
 {% endif %}
 
 {% if mine.total %}{{ ranks.strip(mine) }}{% endif %}
-
-{% if plan.today %}
-<section class="card today-card">
-    <div>
-        <h2>{{ "Today's revision is done" if plan.all_done else "Today's plan" }}</h2>
-        <p>{% if plan.all_done %}Nice work! Ellie will bring your topics back at the right time.{% else %}{{ plan.left }} topic{{ "s" if plan.left != 1 }}{{ " left" if plan.finished }}, about {{ plan.minutes_left }} minutes{% if plan.days_left %} · {{ plan.days_left }} day{{ "s" if plan.days_left != 1 }} until your exam{% endif %}{% endif %}</p>
-    </div>
-    <a class="btn {{ 'btn-secondary' if plan.all_done }}" href="/plan">{{ "See your plan" if plan.all_done else "Start revising" }}</a>
-</section>
-{% endif %}
-
-{% if last %}
-<section class="card last-quiz" aria-label="Your last quiz">
-    {{ icons.icon("history", 26) }}
-    <p>Last quiz: <strong>{{ last["topic"] }}</strong> · {{ last["score"] }}/{{ last["total"] }} · <span class="muted">{{ last["taken_at"] | when }}</span></p>
-    <div class="links">
-        <a class="btn btn-secondary btn-small" href="/history/{{ last['id'] }}">See result</a>
-        {% if last["note_id"] %}<a class="btn btn-secondary btn-small" href="/notes/{{ last['note_id'] }}">Review notes</a>{% endif %}
-    </div>
-</section>
-{% endif %}
 
 {% include "_about_you.html" %}
 
 <section class="card">
     <h2>Add your notes</h2>
-    <p class="muted">Paste text or upload a file. Ellie turns it into simple revision notes, then quizzes you on them.</p>
+    <p class="muted">Paste text or upload a file. Ellie turns it into simple revision notes, then you can take a quiz or sit an exam paper on them.</p>
 
     <form action="/revise" method="POST" enctype="multipart/form-data" id="notes-form" data-busy="Ellie is reading your notes..." data-busy-pose="read">
         <div class="upload-grid">

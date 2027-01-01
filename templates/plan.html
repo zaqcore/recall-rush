@@ -1,6 +1,7 @@
 {% extends "base.html" %}
 {% import "_icons.html" as icons %}
 {% import "_ellie.html" as e %}
+{% import "_plan_clear.html" as pc %}
 
 {% block title %}{{ "Error: " if problem }}Today's plan - Recall Rush{% endblock %}
 
@@ -44,7 +45,7 @@
 {% endmacro %}
 
 {% block content %}
-{% set newcomer = not (plan.today or plan.practised or plan.has_notes) %}
+{% set newcomer = not (plan.today or plan.practised or plan.has_notes or plan.cleared) %}
 <div class="page-head{{ ' has-action' if newcomer }}">
     <div>
         <h1>Today's plan</h1>
@@ -52,6 +53,7 @@
             {%- if plan.all_done %}{{ plan.today | length }} topic{{ "s" if plan.today | length != 1 }} revised.
             {%- elif plan.today %}{{ plan.left }} topic{{ "s" if plan.left != 1 }}{{ " left" if plan.finished }}, about {{ plan.minutes_left }} minutes{% if plan.finished %} · {{ plan.finished }} of {{ plan.today | length }} done{% endif %}
             {%- elif plan.practised %}Nothing is due today.
+            {%- elif plan.cleared %}Your plan is clear.
             {%- else %}What to revise today. Your weakest topics get the most time.{% endif %}</p>
         {% if plan.exam %}
         <p class="exam-line">{{ icons.icon("calendar", 20) }}<span>{% if plan.days_left == 0 %}<strong>It's exam day.</strong> Good luck!{% else %}<strong>{{ plan.days_left }} day{{ "s" if plan.days_left != 1 }}</strong> until your exam ({{ plan.exam_short }}){% endif %}</span></p>
@@ -61,6 +63,7 @@
 </div>
 
 {% if saved %}<p class="notice" role="status">Saved. Here's your new plan.</p>{% endif %}
+{% if cleared > 0 %}<p class="notice" role="status">{{ cleared }} topic{{ "s" if cleared != 1 }} cleared. Your notes and scores are safe.</p>{% endif %}
 
 {% if newcomer %}
 {# Someone new: a picture of what this page does. All of it is an example, so it's hidden from screen
@@ -123,23 +126,32 @@
         {{ plan_item(t, loop.index, plan.first) }}
         {% endfor %}
     </ol>
-    {% if plan.also %}<p class="muted plan-more">You also did {{ plan.also | join(", ") }} today.</p>{% endif %}
+    {% if plan.also %}<p class="muted plan-more">You also did today: {{ plan.also | join(" · ") }}</p>{% endif %}
     {% if plan.bonus %}
     <h2 class="bonus-title">Want to do a bit more?</h2>
     <ol class="plan-list">{% for t in plan.bonus %}{{ plan_item(t, plan.today | length + loop.index, plan.first) }}{% endfor %}</ol>
     {% elif plan.extra %}
-    <p class="muted plan-more">{{ plan.extra | length }} more topic{{ "s are" if plan.extra | length != 1 else " is" }} waiting: {{ plan.extra[:4] | join(", ") }}{{ " and more" if plan.extra | length > 4 }}. <a href="#choices">Add more time</a> to fit in more today.</p>
+    <p class="muted plan-more">{{ plan.extra | length }} more topic{{ "s are" if plan.extra | length != 1 else " is" }} waiting. <a href="#choices">Add more time</a> to fit in more today.</p>
+    <ul class="topic-chips">{% for name in plan.extra[:4] %}<li>{{ name }}</li>{% endfor %}{% if plan.extra | length > 4 %}<li class="more">+ {{ plan.extra | length - 4 }} more</li>{% endif %}</ul>
     {% endif %}
     {% elif plan.practised %}
     <h2>You're up to date</h2>
     <p>{% if plan.coming %}Your next topic comes back <strong>{{ plan.coming[0].when | lower if plan.coming[0].when == "Tomorrow" else "on " ~ plan.coming[0].when }}</strong>. Leaving a gap is part of the plan: it helps you remember for longer.{% else %}Add some notes to give Ellie something new to plan.{% endif %}</p>
     <div class="actions"><a class="btn btn-secondary" href="/">Add notes</a><a class="btn btn-secondary" href="/progress">See your progress</a></div>
+    {% elif plan.cleared %}
+    <h2>Fresh start</h2>
+    <p>Add new notes, or open old ones and take a quiz. Those topics will show up here.</p>
+    <div class="actions"><a class="btn" href="/">Add notes</a><a class="btn btn-secondary" href="/history">See your history</a></div>
     {% elif plan.has_notes %}
     <h2>Take a quiz first</h2>
     <p>Ellie needs one quiz on your notes before she can plan. Open your notes and press Test me on this.</p>
     <div class="actions"><a class="btn" href="/">Back to home</a></div>
     {% endif %}
+    {% if plan.all_topics %}<p class="clear-row"><a class="btn btn-danger" href="/plan/clear" data-erase="clear-plan">{{ icons.icon("trash", 18) }}Clear topics</a></p>{% endif %}
 </section>
+{% if plan.all_topics %}
+<dialog id="clear-plan" class="quiz-setup erase-popup" aria-labelledby="clear-title">{{ pc.question(plan.all_topics, in_popup=true) }}</dialog>
+{% endif %}
 {% endif %}
 
 {% if plan.coming %}
@@ -147,7 +159,7 @@
     <h2>Coming back</h2>
     <ol class="stops">
         {% for c in plan.coming[:4] %}
-        <li><strong>{{ c.when }}</strong><span>{{ c.topics[:4] | join(", ") }}{{ " and " ~ (c.topics | length - 4) ~ " more" if c.topics | length > 4 }}</span></li>
+        <li><strong>{{ c.when }}</strong><span>{{ c.topics[:4] | join(" · ") }}{{ " and " ~ (c.topics | length - 4) ~ " more" if c.topics | length > 4 }}</span></li>
         {% endfor %}
     </ol>
     <p class="muted small">Do well and the gap gets longer. Find it hard and it comes back sooner.</p>
@@ -237,6 +249,18 @@
         if (ev.target.closest('a[href$="#how-to-revise"]')) setTimeout(openLinked);
     });
     openLinked();
+
+    // Clear topics: nothing ticked means nothing to clear, and the button says how many
+    var clearForm = document.getElementById("clear-form");
+    if (clearForm) {
+        var countTicks = function () {
+            var n = clearForm.querySelectorAll("input:checked").length, yes = document.getElementById("clear-yes");
+            yes.disabled = !n;
+            yes.textContent = n ? "Yes, clear " + n + (n === 1 ? " topic" : " topics") : "Nothing ticked";
+        };
+        clearForm.addEventListener("change", countTicks);
+        countTicks();
+    }
 
     // Stacked on a phone, the last part of the picture is further down, so it waits until you reach it
     var tour = document.getElementById("tour");

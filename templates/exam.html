@@ -1,0 +1,315 @@
+{% extends "base.html" %}
+{% import "_ellie.html" as e %}
+{% import "_formulas.html" as f %}
+
+{% block title %}{{ exam["topic"] }} exam paper - Recall Rush{% endblock %}
+{% set booklets = paper | selectattr("booklet") | list %}
+{% block body_class %}quiet exam-page{{ " with-booklet" if paper | selectattr("booklet") | list }}{% endblock %}
+
+{# The sources for a question, like the booklet in a real History exam #}
+{% macro sources(items) %}<p class="source-note">Written for practice by Recall Rush. {{ "These aren't real historical documents." if items | length > 1 else "This isn't a real historical document." }}</p>{% for s in items %}<figure class="source"><figcaption><strong>{{ s.label }}</strong> {{ s["from"] }}</figcaption><blockquote>{{ s.text }}</blockquote></figure>{% endfor %}{% endmacro %}
+
+{% block content %}
+{# ---------- The front page ---------- #}
+<section class="sheet cover" id="cover">
+    <div class="cover-top">
+        <div>
+            <p class="cover-kind">Recall Rush practice paper</p>
+            <h1>{{ exam["topic"] }}</h1>
+            {% if bank %}<p class="cover-paper">{{ bank.choices.get(exam["choice"], "") }}</p>{% endif %}
+        </div>
+        {{ e.ellie("paper", 124) }}
+    </div>
+    <dl class="cover-facts">
+        <div><dt>Time</dt><dd>{{ minutes | in_time if minutes else "No timer" }}</dd></div>
+        <div><dt>Marks</dt><dd>{{ marks }}</dd></div>
+        <div><dt>Questions</dt><dd>{{ count }}</dd></div>
+    </dl>
+    <h2>Instructions</h2>
+    <ul>
+        {% if bank and bank.rules.get(exam["choice"]) %}<li>{{ bank.rules[exam["choice"]] }}</li>{% endif %}
+        <li>Answer <strong>all</strong> the questions in the spaces given{% if paper | selectattr("take") | list %}, except where it says you can choose{% endif %}.</li>
+        {% if booklets %}<li>Some questions are about <strong>sources</strong>. They're shown with the question.</li>{% endif %}
+        {% if sums %}<li>Show your <strong>working</strong>. It can earn marks even if your answer is wrong.</li>{% endif %}
+        {% if formulas %}<li>You can open the <strong>{{ "equation" if formulas == "physics" else "formula" }} sheet</strong> at any time.</li>{% endif %}
+    </ul>
+    <h2>Information</h2>
+    <ul>
+        <li>The marks for each question are in brackets [ ].</li>
+        {% if bank %}<li>This is a practice paper by Recall Rush. It isn't from an exam board.</li>{% endif %}
+        <li>You see one question at a time. If you're stuck, move on and come back to it.</li>
+    </ul>
+    {% if count < wanted %}<p class="notice">This paper has {{ count }} question{{ "s" if count != 1 }} instead of {{ wanted }}. Ellie only keeps questions that are new and that she's sure about. Longer notes help.</p>{% endif %}
+    <div class="actions js-only"><button type="button" class="btn" id="start">{{ "Start the clock" if minutes else "Start" }}</button></div>
+</section>
+
+{# ---------- The paper: one question at a time. Without JavaScript they all show. ---------- #}
+<div id="paper">
+    <div class="paper-bar">
+        {% if minutes %}<span class="paper-clock" id="timer" data-minutes="{{ minutes }}" role="timer">{{ minutes }}:00</span>{% else %}<span class="paper-clock js-only">No timer</span>{% endif %}
+        <span class="js-only"><span id="answered"></span> done</span>
+        {% if booklets %}<button type="button" class="btn btn-secondary btn-small js-only" id="open-sources" hidden>Sources</button>{% endif %}
+        {% if formulas %}<button type="button" class="btn btn-secondary btn-small" id="open-formulas" onclick="document.getElementById('formulas').showModal()">{{ "Equation" if formulas == "physics" else "Formula" }} sheet</button>{% endif %}
+    </div>
+    <p class="sr-only" role="status" id="time-says"></p>
+    <div class="paper-head js-only">
+        <h1 class="paper-title" id="paper-title" tabindex="-1">Question 1 of {{ count }}</h1>
+        <p class="leave"><a href="{{ '/notes/%s' % exam['note_id'] if exam['note_id'] else '/history#papers' }}">Leave for now</a> <span class="muted">Your answers are saved{% if minutes %}, but the clock keeps going{% endif %}.</span></p>
+    </div>
+    {% if empty %}<p class="notice" role="status">Answer at least one question before you hand in.</p>{% endif %}
+
+    <form method="POST" action="/exam/{{ exam['id'] }}/hand-in" id="exam-form" novalidate>
+        {% for item in paper %}
+        <section class="sheet paper-q {{ 'current' if loop.first }} {{ 'has-booklet' if item.booklet }}" aria-labelledby="n{{ item.number }}" {% if item.take %}data-take="{{ item.take }}"{% endif %}>
+            <h2 class="q-number" id="n{{ item.number }}"><span class="sr-only">Question </span>{{ item.number }}</h2>
+        <div class="q-body">
+            {% if item.booklet %}<details class="booklet" open><summary>{{ "Sources booklet" if item.booklet | length > 1 else "Source A" }}</summary><div class="booklet-body" tabindex="0" role="region" aria-label="Sources for question {{ item.number }}">{{ sources(item.booklet) }}</div></details>{% endif %}
+            <div class="q-parts">
+            {% if item.take %}<p class="choose"><strong>{{ "Choose one of these to answer." if item.take == 1 else "Choose two of these to answer." }}</strong> If you answer more, your best {{ "one counts" if item.take == 1 else "two count" }}.</p>{% endif %}
+            {% if item.source %}<details class="extract" open><summary>{{ item.source.title }}</summary><div>{{ item.source.text }}</div></details>{% endif %}
+            {% if item.stem %}<p class="ask">{{ item.stem | code }}</p>{% endif %}
+            {{ item.picture | picture }}
+            {% for p in item.parts %}
+            {% set q, n, mine = p.q, p.at, answers[p.at] %}
+            <div class="paper-part {{ 'pick-part' if item.take }}" id="p{{ n }}" data-name="{{ p.name }}" data-kind="{{ 'tick' if q.tick else q.kind }}" data-marks="{{ q.marks }}">
+                <p class="ask" id="ask{{ n }}">{% if p.letter %}<strong class="letter-tag">({{ p.letter }})</strong> {% endif %}{{ q.question | code }}</p>
+                {% if q.hints %}<div class="hints" id="h{{ n }}x"><p>You may use these in your answer:</p><ul>{% for h in q.hints %}<li>{{ h }}</li>{% endfor %}</ul><p>You must also use information of your own.</p></div>{% endif %}
+                <p class="marks" id="m{{ n }}">[{{ q.marks }} mark{{ "s" if q.marks != 1 }}]{% if q.spag %}<span class="spag"> {{ q.marks - q.spag }} for your history, and {{ q.spag }} for spelling, punctuation, grammar and history words</span>{% endif %}</p>
+                {% if item.take %}<label class="pick-this js-only"><input type="{{ 'radio' if item.take == 1 else 'checkbox' }}" name="pick{{ item.number }}" value="{{ n }}" class="pick-box" {% if mine.words %}checked{% endif %}> <span>Answer this one</span></label>{% endif %}
+                {% if q.tick %}
+                <fieldset class="yes-no">
+                    <legend class="sr-only">Question {{ p.name }}: tick a box</legend>
+                    {% for word in ("Yes", "No") %}<label><span>{{ word }}</span><input type="radio" name="q{{ n }}t" value="{{ word }}" {% if mine.tick == word %}checked{% endif %}></label>{% endfor %}
+                </fieldset>
+                <p class="reason-label" aria-hidden="true">Give a reason for your answer.</p>
+                {% endif %}
+                {% if q.boxes %}<div class="fill-in">{% for label in q.boxes %}<label><span>{{ label }}</span><textarea class="ruled" name="q{{ n }}b" rows="2" maxlength="2000">{{ (mine.boxes or [])[loop.index0] }}</textarea></label>{% endfor %}</div>
+                {% elif p.lines %}{% if q.kind == "number" %}<p class="working-label" aria-hidden="true">Working</p>{% endif %}
+                <textarea class="ruled" name="q{{ n }}" rows="{{ p.lines }}" maxlength="{{ q | room }}" aria-label="Question {{ p.name }}: {{ 'your working' if q.kind == 'number' else 'your reason' if q.tick else 'your answer' }}" aria-describedby="ask{{ n }} m{{ n }}{{ " h%sx" % n if q.hints }}" {% if q.marks >= 16 %}data-count{% endif %}>{{ mine.words }}</textarea>{% if q.marks >= 16 %}<p class="type-hint js-only word-count"></p>{% endif %}{% endif %}
+                {% if q.kind == "number" %}
+                <p class="answer-line"><label for="a{{ n }}">Answer</label>{% if q.unit in ("£", "$", "€") %}<span>{{ q.unit }}</span>{% endif %}
+                    <input type="text" id="a{{ n }}" name="q{{ n }}a" value="{{ mine.answer }}" maxlength="80" autocomplete="off" {% if q.hint %}aria-describedby="h{{ n }}"{% endif %} aria-label="Question {{ p.name }}: your final answer{{ ', in ' ~ q.unit if q.unit }}">{% if q.unit and q.unit not in ("£", "$", "€") %}<span>{{ q.unit }}</span>{% endif %}</p>
+                {% if q.hint %}<p class="type-hint" id="h{{ n }}">{{ q.hint }}</p>{% endif %}
+                {% endif %}
+            </div>
+            {% endfor %}
+            {% if item.parts | length > 1 %}<p class="q-total">Total for question {{ item.number }}: {{ item.marks }} marks</p>{% endif %}
+            </div>
+        </div>
+        </section>
+        {% endfor %}
+
+        <section class="sheet paper-end" id="paper-end">
+            <h2>End of questions</h2>
+            <div id="exam-message" role="status"></div>
+            <div class="actions"><button type="submit" class="btn" id="hand-in">Hand in my paper</button></div>
+        </section>
+
+        <div class="paper-nav js-only">
+            <button type="button" class="btn btn-secondary" id="prev">Back</button>
+            <button type="button" class="btn" id="next">Next</button>
+        </div>
+        <p class="saved muted small" id="saved" role="status"></p>
+        <nav class="paper-map js-only" aria-label="Questions">
+            <h2>Go to a question</h2>
+            <ul>{% for item in paper %}<li><button type="button" data-go="{{ loop.index0 }}">{{ item.number }}</button></li>{% endfor %}</ul>
+        </nav>
+    </form>
+</div>
+
+{# ---------- Are you sure? One last chance to go back before the marking starts ---------- #}
+<dialog id="sure" class="quiz-setup erase-popup" aria-labelledby="sure-title" aria-describedby="sure-text">
+    <div class="erase-box">
+        {{ e.ellie("think", 120) }}
+        <h2 id="sure-title">Ready to hand in?</h2>
+        <div id="sure-text">
+            <p id="sure-blank" hidden></p>
+            <p>Every mark counts, so make sure you've written down everything you know{% if sums %} and shown your working{% endif %}.</p>
+            <p class="erase-warn">You can't change your answers after this.</p>
+        </div>
+        <div class="erase-actions">
+            <button type="button" class="btn btn-secondary" data-close autofocus>Keep checking</button>
+            <button type="submit" class="btn" form="exam-form" id="sure-yes">Yes, hand it in</button>
+        </div>
+    </div>
+</dialog>
+
+{% if booklets %}
+<dialog id="sources" class="quiz-setup formula-box" aria-labelledby="sources-title">
+    <div class="setup-form">
+        <h2 id="sources-title">Sources</h2>
+        <div id="sources-here"></div>
+        <div class="actions"><button type="button" class="btn" onclick="this.closest('dialog').close()">Back to my paper</button></div>
+    </div>
+</dialog>
+{% endif %}
+
+{% if formulas %}
+<dialog id="formulas" class="quiz-setup formula-box" aria-labelledby="formulas-title">
+    <div class="setup-form">
+        <h2 id="formulas-title">{{ "Equation" if formulas == "physics" else "Formula" }} sheet</h2>
+        {{ f.physics() if formulas == "physics" else f.sheet(formulas == "higher") }}
+        <div class="actions"><button type="button" class="btn" onclick="this.closest('dialog').close()">Back to my paper</button></div>
+    </div>
+</dialog>
+{% endif %}
+{% endblock %}
+
+{% block scripts %}
+<script>
+    var list = function (where, what) { return Array.prototype.slice.call(where.querySelectorAll(what)); };
+    var get = function (id) { return document.getElementById(id); };
+    var form = get("exam-form"), paper = get("paper"), cover = get("cover");
+    var questions = list(form, ".paper-q"), end = get("paper-end"), screens = questions.concat(end), map = list(form, ".paper-map button");
+    var message = get("exam-message"), saved = get("saved"), handIn = get("hand-in"), prev = get("prev"), next = get("next");
+    var now = 0, sent = false;
+
+    // What the browser remembers, so a refresh carries on: when the clock started, and which question you're on
+    var CLOCK = "rr-exam-{{ exam['id'] }}", AT = CLOCK + "-at";
+    function recall(key) { try { return Number(localStorage.getItem(key)) || 0; } catch (err) { return 0; } }
+    function remember(key, value) { try { localStorage.setItem(key, value); } catch (err) {} }
+
+    // On a small screen, the Sources button opens the booklet without losing your place
+    var bookButton = get("open-sources");
+    if (bookButton) bookButton.addEventListener("click", function () {
+        get("sources-here").innerHTML = questions[now].querySelector(".booklet-body").innerHTML;
+        get("sources").showModal();
+    });
+
+    // ---- moving about
+    function show(i, focus) {
+        paper.classList.toggle("going-back", i < now);
+        now = Math.max(0, Math.min(screens.length - 1, i));
+        remember(AT, now);
+        var last = now === questions.length;
+        screens.forEach(function (s, n) { s.classList.toggle("current", n === now); });
+        get("paper-title").textContent = last ? "Check your paper" : "Question " + (now + 1) + " of " + questions.length;
+        prev.hidden = now === 0;
+        next.hidden = last;
+        next.textContent = now === questions.length - 1 ? "Finish" : "Next";
+        if (last) review();
+        if (bookButton) bookButton.hidden = last || !questions[now].querySelector(".booklet");
+        count();
+        if (focus) { window.scrollTo(0, 0); get("paper-title").focus({ preventScroll: true }); }
+    }
+    prev.addEventListener("click", function () { show(now - 1, true); });
+    next.addEventListener("click", function () { show(now + 1, true); });
+    map.forEach(function (b, n) { b.addEventListener("click", function () { show(n, true); }); });
+
+    // ---- what's been answered
+    function typed(part) { return list(part, "textarea").map(function (box) { return box.value.trim(); }).join(""); }
+    function answered(part) {
+        var line = part.querySelector(".answer-line input"), words = typed(part);
+        if (line) return line.value.trim() !== "";
+        return words !== "" && (part.dataset.kind !== "tick" || !!part.querySelector("input:checked"));
+    }
+    // Where you choose which to answer, only that many need an answer
+    function toDo(q) { var parts = list(q, ".paper-part"); return Math.max(0, Number(q.dataset.take || parts.length) - parts.filter(answered).length); }
+    function finished(q) { return toDo(q) === 0; }
+    function stillBlank(q) { return list(q, ".paper-part").filter(function (p) { return !answered(p); }).slice(0, toDo(q)); }
+    function allBlank() { return questions.reduce(function (all, q) { return all.concat(stillBlank(q)); }, []); }
+    function started() { return list(form, ".paper-part").some(function (p) { return typed(p) || answered(p) || p.querySelector("input:checked"); }); }
+    function count() {
+        get("answered").textContent = questions.filter(finished).length + " of " + questions.length;
+        map.forEach(function (b, n) {
+            var done = finished(questions[n]);
+            b.classList.toggle("done", done);
+            b.setAttribute("aria-label", "Question " + (n + 1) + (done ? ", answered" : ", not answered yet"));
+            if (n === now) b.setAttribute("aria-current", "step"); else b.removeAttribute("aria-current");
+        });
+    }
+    // The last screen: what's still blank, with buttons that take you there
+    function review() {
+        var blank = allBlank();
+        message.textContent = !started() ? "You haven't answered anything yet." : blank.length ? "No answer yet for: " : "Every question has an answer. If there's time left, go back and check them.";
+        if (started()) blank.forEach(function (p) {
+            var b = document.createElement("button");
+            b.type = "button"; b.className = "blank-link"; b.textContent = p.closest("[data-take]") ? p.dataset.name.split(" ")[0] : p.dataset.name;
+            b.addEventListener("click", function () { show(questions.indexOf(p.closest(".paper-q")), true); p.scrollIntoView({ block: "center" }); });
+            message.appendChild(b); message.appendChild(document.createTextNode(" "));
+        });
+        if (started() && blank.length) message.appendChild(document.createTextNode("It's always worth a guess!"));
+        handIn.disabled = !started();
+    }
+
+    // ---- the front page and the clock
+    var clock = get("timer"), says = get("time-says"), began = recall(CLOCK), ticking;
+    function open(focus) {
+        if (!began) {
+            began = Date.now(); remember(CLOCK, began);
+            fetch("/exam/{{ exam['id'] }}/save", { method: "POST", body: new FormData(form) }).catch(function () {});   // so your list of papers says "Carry on"
+        }
+        document.documentElement.classList.add("sitting");       // hides the site menu, like a real exam room
+        cover.hidden = true;
+        paper.hidden = false;
+        if (clock) { ticking = setInterval(tick, 1000); tick(); }
+        show({{ "0" if empty else "recall(AT)" }}, focus);
+    }
+    function tick() {
+        var left = Math.round(clock.dataset.minutes * 60 - (Date.now() - began) / 1000);
+        if (left <= 0) {
+            clock.textContent = "Time's up";
+            clock.classList.add("up");
+            says.textContent = "Time's up. In a real exam you'd stop here. You can finish off if you like, then hand in.";
+            says.className = "notice";                    // now everyone sees it
+            clearInterval(ticking);
+            return;
+        }
+        var h = Math.floor(left / 3600), m = Math.floor(left / 60) % 60, s = String(left % 60).padStart(2, "0");
+        clock.textContent = (h ? h + ":" + String(m).padStart(2, "0") : m) + ":" + s;
+        if (left <= 300 && clock.dataset.minutes > 5 && !clock.classList.contains("low")) { clock.classList.add("low"); says.textContent = "5 minutes left"; }
+    }
+
+    // ---- saving as you go
+    var timer = null, unsaved = false;
+    function save() {
+        if (sent) return;
+        unsaved = false;
+        fetch("/exam/{{ exam['id'] }}/save", { method: "POST", body: new FormData(form) })
+            .then(function (r) { if (!r.ok) throw new Error(); saved.textContent = unsaved ? "" : "Your answers are saved."; })
+            .catch(function () { unsaved = true; saved.textContent = "Not saved yet. Check your internet."; });
+    }
+    // Choosing a question puts the cursor in its answer box
+    list(form, ".pick-box").forEach(function (box) { box.addEventListener("change", function () { var t = box.closest(".paper-part").querySelector("textarea"); if (box.checked && t) t.focus({ preventScroll: true }); }); });
+    // Essays show how many words you've written
+    function countWords(box) { var n = box.value.trim() ? box.value.trim().split(/\s+/).length : 0; box.nextElementSibling.textContent = n + (n === 1 ? " word" : " words"); }
+    list(form, "textarea[data-count]").forEach(function (box) { countWords(box); box.addEventListener("input", function () { countWords(box); }); });
+    form.addEventListener("input", function () {
+        unsaved = true; count(); saved.textContent = "";
+        clearTimeout(timer); timer = setTimeout(save, 1200);
+    });
+    window.addEventListener("pagehide", function () {
+        if (unsaved && !sent && navigator.sendBeacon) navigator.sendBeacon("/exam/{{ exam['id'] }}/save", new FormData(form));
+    });
+    // Enter on an answer line goes to the next box, or the Next button, instead of handing in by accident
+    form.addEventListener("keydown", function (event) {
+        if (event.key !== "Enter" || event.target.tagName !== "INPUT") return;
+        event.preventDefault();
+        var boxes = list(screens[now], "textarea, input");
+        (boxes[boxes.indexOf(event.target) + 1] || next).focus();
+    });
+    // Handing in asks "Ready?" first, and says how many marks are still blank
+    var sure = get("sure"), yes = get("sure-yes"), blankMarks = get("sure-blank"), agreed = false;
+    yes.addEventListener("click", function () { agreed = true; });
+    form.addEventListener("submit", function (event) {
+        if (!started()) { event.preventDefault(); show(questions.length, true); return; }
+        if (!agreed && sure.showModal) {
+            event.preventDefault();
+            var left = allBlank().reduce(function (sum, p) { return sum + Number(p.dataset.marks); }, 0);
+            blankMarks.hidden = !left;
+            blankMarks.textContent = "You still have " + left + (left === 1 ? " mark" : " marks") + " with no answer. Have a go, even if you're not sure!";
+            sure.showModal();
+            return;
+        }
+        sent = true;
+        clearTimeout(timer);
+        handIn.disabled = yes.disabled = true;
+        yes.textContent = "Handing in...";
+        try { localStorage.removeItem(CLOCK); localStorage.removeItem(AT); } catch (err) {}
+    });
+    window.addEventListener("pageshow", function (event) { if (event.persisted) location.reload(); });
+
+    get("start").addEventListener("click", function () { open(true); });
+    if (began || started() || {{ empty | tojson }}) open(false); else paper.hidden = true;
+</script>
+{% endblock %}

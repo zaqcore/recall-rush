@@ -195,7 +195,8 @@ def _start_up():
     (safe to repeat: each quiz can only have one row), then tidies away unused accounts."""
     db = get_db()
     old = db.execute("SELECT id, user_id, score, total, difficulty, taken_at FROM quiz_attempts "
-                     "WHERE user_id IS NOT NULL AND id NOT IN (SELECT attempt_id FROM point_events)").fetchall()
+                     "WHERE user_id IS NOT NULL AND exam_id IS NULL "      # exam practice gives no points
+                     "AND id NOT IN (SELECT attempt_id FROM point_events)").fetchall()
     for a in old:
         db.execute("INSERT INTO point_events (user_id, attempt_id, points, day, at) VALUES (?, ?, ?, ?, ?) "
                    "ON CONFLICT (attempt_id) DO NOTHING",

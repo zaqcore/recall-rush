@@ -2,8 +2,10 @@
 
 How it fits together:
 - Nothing about the plan itself is saved. Like ranks and streaks, it's worked out from the quizzes
-  you've taken, so it can never disagree with your scores. Only two choices are saved: how many
-  minutes a day you have, and (if you want) the date of your next exam.
+  you've taken, so it can never disagree with your scores. Only your choices are saved: how many
+  minutes a day you have, the date of your next exam (if you want), and any topics you've cleared.
+- Clearing a topic only hides it from the plan. It comes back, starting fresh, if you're tested on it
+  again or add new notes on it. Your notes, scores and points aren't touched.
 - Coming back: a topic returns 1 day after its first quiz, then after 3 days, then 7, 14 and 30.
   Scoring under 60% puts it back to 1 day. Practising early is fine but doesn't skip a step.
 - With an exam date, a gap is never longer than a third of the days left, so topics come round
@@ -103,8 +105,26 @@ def uk_day(stamp):
     return (moment.astimezone(rewards.UK) if rewards.UK else moment).date()
 
 
+def cleared(db, user):
+    """{topic in lower case: when it was last cleared from the plan}."""
+    return {r["topic"]: r["at"] for r in db.execute(
+        "SELECT topic, MAX(cleared_at) AS at FROM plan_cleared WHERE user_id = ? GROUP BY topic", (user,)).fetchall()}
+
+
+def clear_topics(db, user, names):
+    """Take these topics out of the plan. Returns how many."""
+    names, now = {name.lower() for name in names}, datetime.now().isoformat()
+    for name in names:
+        db.execute("DELETE FROM plan_cleared WHERE user_id = ? AND topic = ?", (user, name))
+        db.execute("INSERT INTO plan_cleared (user_id, topic, cleared_at) VALUES (?, ?, ?)", (user, name, now))
+    db.commit()
+    return len(names)
+
+
 def practised(db, user):
-    """{topic: {"days": {date: (right, total)}, "note_id": newest notes it came from}}, since any "Erase progress"."""
+    """{topic: {"days": {date: (right, total)}, "note_id": newest notes it came from}}, since any
+    "Erase progress", and since the topic was cleared from the plan."""
+    gone = cleared(db, user)
     rows = db.execute(
         "SELECT qr.topic AS topic, qa.taken_at AS taken_at, qa.note_id AS note_id, "
         "SUM(qr.is_correct) AS correct, COUNT(*) AS total "
@@ -114,6 +134,8 @@ def practised(db, user):
         "GROUP BY qa.id, qr.topic, qa.taken_at, qa.note_id ORDER BY qa.taken_at", (user,)).fetchall()
     topics = {}
     for r in rows:
+        if r["taken_at"] <= gone.get(r["topic"].lower(), ""):
+            continue
         t = topics.setdefault(r["topic"], {"days": {}, "note_id": None})
         t["note_id"] = r["note_id"] or t["note_id"]
         day = uk_day(r["taken_at"])
@@ -165,6 +187,7 @@ def make_plan(db, user, topics_in):
     exam = mine["exam"]
     done = practised(db, user)
     known = {name.lower() for name in done}
+    gone = cleared(db, user)
 
     waiting = []        # topics to practise today, as things stood this morning
     for name, t in done.items():
@@ -181,11 +204,11 @@ def make_plan(db, user, topics_in):
         if due <= now_day:
             waiting.append({**topic, "kind": "weak" if is_weak(before) else "strong",
                             "late": (now_day - due).days, "was": percent(before)})
-    notes = db.execute("SELECT id, revision_html FROM notes WHERE user_id = ? ORDER BY id DESC LIMIT ?",
+    notes = db.execute("SELECT id, revision_html, created_at FROM notes WHERE user_id = ? ORDER BY id DESC LIMIT ?",
                        (user, NOTES_LOOKED_AT)).fetchall()
     for note in notes:
         for name in topics_in(note["revision_html"]):
-            if name.lower() not in known:
+            if name.lower() not in known and note["created_at"] > gone.get(name.lower(), ""):
                 known.add(name.lower())
                 waiting.append({"topic": name, "note_id": note["id"], "done": False, "percent": None, "today": "",
                                 "kind": "new", "late": 0, "was": None})
@@ -214,7 +237,7 @@ def make_plan(db, user, topics_in):
     first = next((t["topic"] for t in [*today, *bonus] if not t["done"]), None)      # the one to start with
     return {**mine, "today": today, "finished": finished, "all_done": all_done, "bonus": bonus, "also": also, "first": first, "left": len(today) - finished,
             "total_minutes": sum(t["minutes"] for t in today), "minutes_left": sum(t["minutes"] for t in today if not t["done"]),
-            "extra": [t["topic"] for t in extra], "coming": coming, "has_notes": bool(notes), "practised": sorted(done),
+            "extra": [t["topic"] for t in extra], "coming": coming, "has_notes": bool(notes), "cleared": bool(gone), "practised": sorted(n for n, t in done.items() if t["note_id"]),
             "all_topics": sorted({t["topic"] for t in waiting} | {n for n, t in done.items() if t["note_id"]}, key=str.lower)}
 
 

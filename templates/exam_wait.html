@@ -1,0 +1,62 @@
+{% extends "base.html" %}
+{% import "_ellie.html" as e %}
+{% set writing = exam["state"] == "writing" %}
+
+{% block title %}{{ "Writing your paper" if writing else "Marking your paper" }} - Recall Rush{% endblock %}
+{% block body_class %}quiet{% endblock %}
+
+{% block content %}
+<section class="card exam-wait">
+    {{ e.ellie("stack" if writing else "stamp", 180) }}
+    <h1>{{ "Ellie is writing your paper" if writing else "Ellie is marking your paper" }}</h1>
+    <p class="muted">{% if writing %}She's making new questions from your notes on <strong>{{ exam["topic"] }}</strong>.{{ " She checks every question too, so a full paper can take up to 10 minutes. Keep this page open." if exam["num_questions"] == 30 else " She checks every question too, so it takes a few minutes. Keep this page open." }}
+        {% else %}She reads each answer and checks it against the mark scheme, one mark at a time.{% endif %}</p>
+    <div class="progress" aria-hidden="true"><span id="exam-bar" style="width: {{ [status.done / status.total * 100, 6] | max | round }}%"></span></div>
+    <p id="exam-status" role="status">{{ "Getting started..." if not status.done else "Carrying on..." }}</p>
+    <div id="exam-problem" class="error-box" role="alert" hidden></div>
+    <div class="actions" id="exam-actions">
+        <form method="POST" action="/exam/{{ exam['id'] }}/step"><button class="btn" type="submit">{{ "Carry on" }}</button></form>
+        {% if not writing %}<form method="POST" action="/exam/{{ exam['id'] }}/mark-myself"><button class="btn btn-secondary" type="submit">Mark it myself</button></form>{% endif %}
+        <a class="btn btn-secondary" href="{{ '/notes/%s' % exam['note_id'] if exam['note_id'] else '/history#papers' }}">{{ "Back to my notes" if exam["note_id"] else "Back to my papers" }}</a>
+    </div>
+</section>
+{% endblock %}
+
+{% block scripts %}
+<script>
+    // Ask for one piece of work after another until the exam is ready (or marked), then show it
+    var writing = {{ writing | tojson }};
+    var say = document.getElementById("exam-status"), bar = document.getElementById("exam-bar");
+    var problem = document.getElementById("exam-problem"), actions = document.getElementById("exam-actions");
+    var lost = 0;
+    actions.hidden = true;     // only needed if something goes wrong
+
+    function stop(message) {
+        problem.textContent = message;
+        problem.hidden = false;
+        actions.hidden = false;
+        say.textContent = writing ? "" : "Your answers are safe.";
+    }
+    function work() {
+        fetch("/exam/{{ exam['id'] }}/step", { method: "POST", headers: { "X-Step": "1" } })
+            .then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); })
+            .then(function (now) {
+                lost = 0;
+                if (now.state !== {{ exam["state"] | tojson }}) { location.replace("/exam/{{ exam['id'] }}"); return; }
+                bar.style.width = Math.max(6, now.done / now.total * 100) + "%";
+                if (now.error) { stop(now.error); return; }
+                say.textContent = now.wait > 5 ? "Ellie is taking a short break. She'll carry on in a moment..."
+                    : writing && now.checking ? "Checking the new questions for mistakes..." : writing ? (now.done ? now.done * 5 + " questions written..." : "Reading your notes again...")
+                    : now.done + " of " + now.total + " answers checked...";
+                setTimeout(work, now.wait ? now.wait * 1000 : 300);
+            })
+            .catch(function () {
+                lost += 1;
+                if (lost > 3) { stop("We've lost touch with Ellie. Check your internet connection, then press Carry on."); return; }
+                say.textContent = "Trying again...";
+                setTimeout(work, 3000);
+            });
+    }
+    work();
+</script>
+{% endblock %}

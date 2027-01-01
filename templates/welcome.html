@@ -2,17 +2,18 @@
 {% import "_ellie.html" as e %}
 {% import "_icons.html" as icons %}
 
-{% block title %}Recall Rush - Revise from your own notes{% endblock %}
+{% block title %}Recall Rush - Revision made easier{% endblock %}
 
 {% block content %}
 {% if request.args.get("deleted") %}
 <p class="notice" role="status">Your account and everything in it has been deleted. Thanks for using Recall Rush, and good luck with your revision!</p>
 {% endif %}
+{% if request.args.get("first") %}<p class="notice" role="status">Create an account, sign in or try without an account first. Then you can use everything.</p>{% endif %}
 <section class="hero">
     <div class="hero-text">
         <span class="pill">Hi! I'm Ellie, let's get started!</span>
-        <h1>Revise from your own notes</h1>
-        <p class="hero-sub">Turn your notes or slides into simple revision notes, a quiz made just for you, and checked links to the best revision sites.</p>
+        <h1>Revision made easier</h1>
+        <p class="hero-sub">Turn your notes or slides into simple revision notes, quizzes and exam papers, with checked links to the best revision sites.</p>
         <div class="welcome-actions">
             <a class="btn" href="/signup">Create account</a>
             <a class="btn btn-secondary" href="/signin">Sign in</a>
@@ -30,7 +31,14 @@
         <li><span class="step-icon">{{ icons.icon("file-up", 26) }}</span><strong>Add your notes</strong><span>Paste them, or upload a PDF, Word or PowerPoint file.</span></li>
         <li><span class="step-icon">{{ icons.icon("notebook-pen", 26) }}</span><strong>Get revision notes</strong><span>Ellie rewrites them as short, clear notes, topic by topic.</span></li>
         <li><span class="step-icon">{{ icons.icon("list-checks", 26) }}</span><strong>Quiz yourself</strong><span>See your weak topics, with checked links to revise them.</span></li>
+        <li><span class="step-icon">{{ icons.icon("timer", 26) }}</span><strong>Sit an exam paper</strong><span>A new paper on your topic, set out like the real thing and marked for you.</span></li>
     </ol>
+</section>
+
+<section class="covers" aria-labelledby="subjects-title">
+    <h2 id="subjects-title">Subjects</h2>
+    <p>Your notes can be on any subject. For these GCSEs, there are whole exam papers ready to sit, with no notes needed.</p>
+    <ul class="subject-list">{% for s in subjects %}<li>{{ icons.icon(s.icon, 20) }}<span>{{ s.name | replace("GCSE ", "") }}</span></li>{% endfor %}</ul>
 </section>
 
 <section class="why" aria-labelledby="why-title">

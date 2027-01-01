@@ -52,7 +52,7 @@ TURNSTILE_SITE_KEY = os.getenv("TURNSTILE_SITE_KEY", "")
 TURNSTILE_SECRET_KEY = os.getenv("TURNSTILE_SECRET_KEY", "")
 
 # Everything a visitor owns, so a guest's work can move into their account
-OWNED_TABLES = ("notes", "quiz_attempts", "quizzes", "point_events", "memory_tricks")
+OWNED_TABLES = ("notes", "quiz_attempts", "quizzes", "point_events", "memory_tricks", "exams", "plan_cleared")
 
 NAME_TRIES = 5            # AI-checked usernames per browser...
 NAME_TRY_MINUTES = 10     # ...in this many minutes, so nobody can use up the AI's small limit
@@ -78,6 +78,11 @@ def signed_in():
 
 def guest_chosen():
     return session.get("guest_until", "") > now()
+
+
+def locked_out():
+    """Not signed in, and hasn't picked "Try without an account" yet: only the welcome screen is open."""
+    return not signed_in() and not guest_chosen()
 
 
 def needs_welcome():
@@ -626,7 +631,7 @@ def delete_everything(db, account):
     db.execute(f"DELETE FROM attempt_tips WHERE attempt_id IN ({attempts})", (uid,))
     db.execute(f"DELETE FROM topic_links WHERE note_id IN ({notes})", (uid,))
     for table in ("quiz_attempts", "quizzes", "notes", "progress_resets", "point_events",
-                  "plan_settings", "memory_tricks", "trick_counts"):
+                  "plan_settings", "plan_cleared", "memory_tricks", "trick_counts", "exams"):
         db.execute(f"DELETE FROM {table} WHERE user_id = ?", (uid,))
     db.execute("DELETE FROM sign_in_attempts WHERE username_key = ?", (account["username_key"],))
     db.execute("DELETE FROM accounts WHERE id = ?", (account["id"],))

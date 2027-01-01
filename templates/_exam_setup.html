@@ -1,0 +1,57 @@
+{# The "Exam paper" button and its pop-up: a topic, how many questions, and how long.
+   Used on the notes page and the score page. Styles are shared with the quiz pop-up. #}
+{% import "_ellie.html" as e %}
+{% macro exam_setup(note_id, topics, focus=None, label="Exam paper") %}
+{% if note_id %}
+<button type="button" class="btn btn-secondary" onclick="document.getElementById('exam-setup').showModal()">{{ label }}</button>
+
+<dialog id="exam-setup" class="quiz-setup" aria-labelledby="exam-setup-title">
+    <form method="POST" action="/exam" class="setup-form">
+        <input type="hidden" name="note_id" value="{{ note_id }}">
+        <div class="exam-setup-head">
+            {{ e.ellie("exam", 84) }}
+            <div>
+                <h2 id="exam-setup-title">Make me an exam paper</h2>
+                <p class="muted small">Ellie writes a new paper on your topic, set out like a real exam.</p>
+            </div>
+        </div>
+
+        {% if topics | length > 1 %}
+        <div class="choice-group">
+            <label class="setup-label" for="exam-topic">What on?</label>
+            <select class="text-input" name="topic" id="exam-topic">
+                <option value="">All of these notes</option>
+                {% for t in topics %}<option value="{{ t }}" {% if t == focus %}selected{% endif %}>{{ t }}</option>{% endfor %}
+            </select>
+        </div>
+        {% endif %}
+
+        <fieldset class="choice-group">
+            <legend>How many questions?</legend>
+            <div class="chips">
+                <label class="chip"><input type="radio" name="num_questions" value="10" checked><span>10</span></label>
+                <label class="chip"><input type="radio" name="num_questions" value="15"><span>15</span></label>
+                <label class="chip"><input type="radio" name="num_questions" value="30"><span>Full paper</span></label>
+            </div>
+            <p class="difficulty-help">A full paper has 25 questions and 80 marks.{% if full_papers_a_day() %} You can make {{ full_papers_a_day() }} full papers a day.{% endif %}</p>
+        </fieldset>
+
+        <fieldset class="choice-group">
+            <legend>How long do you want?</legend>
+            <div class="chips">
+                <label class="chip"><input type="radio" name="timer" value="exam" checked><span>Exam time</span></label>
+                <label class="chip"><input type="radio" name="timer" value="own" id="time-own"><span>My own time</span></label>
+                <label class="chip"><input type="radio" name="timer" value="no"><span>No timer</span></label>
+            </div>
+            <p class="own-time"><label for="own-minutes">Minutes</label> <input class="text-input" type="number" inputmode="numeric" name="minutes" id="own-minutes" min="5" max="180" value="30"></p>
+            <p class="difficulty-help exam-time-help">About a minute for each mark, like many real exams: <strong class="t10">35 minutes</strong><strong class="t15">50 minutes</strong><strong class="t30">1 hour 30 minutes</strong> for this paper.</p>
+        </fieldset>
+
+        <div class="actions">
+            <button type="submit" class="btn">Make my paper</button>
+            <button type="button" class="btn btn-secondary" onclick="this.closest('dialog').close()">Cancel</button>
+        </div>
+    </form>
+</dialog>
+{% endif %}
+{% endmacro %}

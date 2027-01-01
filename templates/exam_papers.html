@@ -1,0 +1,84 @@
+{% extends "base.html" %}
+{% import "_ellie.html" as e %}
+{% import "_icons.html" as icons %}
+
+{% block title %}{{ bank.name }} exam papers - Recall Rush{% endblock %}
+
+{% block content %}
+<div class="page-head">
+    <div>
+        <h1>Exam papers</h1>
+        <p class="page-sub">Pick a subject, sit a practice paper, and Ellie marks it.</p>
+    </div>
+    {{ e.ellie("paper", 128) }}
+</div>
+
+{# Each subject is a link to this page with that subject picked, so it all works without any script #}
+<nav class="card subjects" aria-label="Subjects">
+    {% for heading, items in groups %}
+    <div class="subject-group">
+        <h2>{{ heading }}</h2>
+        <ul>{% for key, s in items %}<li><a href="/exam-papers?subject={{ key }}#make" {% if key == chosen %}aria-current="true"{% endif %}>{{ icons.icon(s.icon, 20) }}<span>{{ s.name | replace("GCSE ", "") }}</span></a></li>{% endfor %}</ul>
+    </div>
+    {% endfor %}
+</nav>
+
+{# Shows only the words that go with what's picked #}
+<style>.both [class^="both-"] { display: none; } {% for key in bank.choices %}.paper-choices:has([name="choice"][value="{{ key }}"]:checked) .c-{{ key }}{{ ", " if not loop.last }}{% endfor %} { display: inline; } {% for key in bank.choices %}{% for code in bank.sizes %}.paper-choices:has([name="choice"][value="{{ key }}"]:checked):has([name="num_questions"][value="{{ code }}"]:checked) .both-{{ key }}-{{ code }} { display: inline; } {% endfor %}{% endfor %}</style>
+<section class="card" id="make" aria-labelledby="make-title">
+    <form method="POST" action="/exam-papers" class="paper-choices">
+        <input type="hidden" name="subject" value="{{ chosen }}">
+        <div>
+            <h2 id="make-title">{{ bank.name }}</h2>
+            {% if bank.note %}<p class="muted make-note">{{ bank.note }}</p>{% endif %}
+            <fieldset class="choice-group">
+                <legend>{{ bank.asks }}</legend>
+                <div class="chips">
+                    {% for key, label in bank.choices.items() %}<label class="chip"><input type="radio" name="choice" value="{{ key }}" {% if key == choice %}checked{% endif %}><span>{{ label }}</span></label>{% endfor %}
+                </div>
+            </fieldset>
+            <fieldset class="choice-group">
+                <legend>Length</legend>
+                <div class="chips">
+                    {% for code, s in bank.sizes.items() %}<label class="chip"><input type="radio" name="num_questions" value="{{ code }}" {% if loop.last %}checked{% endif %}><span>{{ s.label }}</span></label>{% endfor %}
+                </div>
+            </fieldset>
+            <fieldset class="choice-group">
+                <legend>Timer</legend>
+                <div class="chips thirds">
+                    <label class="chip"><input type="radio" name="timer" value="exam" checked><span>Exam time</span></label>
+                    <label class="chip"><input type="radio" name="timer" value="own"><span>My own time</span></label>
+                    <label class="chip"><input type="radio" name="timer" value="no"><span>No timer</span></label>
+                </div>
+                <p class="own-time"><label for="own-minutes">Minutes</label> <input class="text-input" type="number" inputmode="numeric" name="minutes" id="own-minutes" min="5" max="180" value="30"></p>
+            </fieldset>
+        </div>
+        <div class="paper-sum">
+            <h3>Your paper</h3>
+            <p class="kind">{% for key, label in bank.choices.items() %}<span class="pick c-{{ key }}">{{ label }}</span>{% endfor %}</p>
+            {% macro each(what) %}{% for key in bank.choices %}{% for code in bank.sizes %}<span class="both-{{ key }}-{{ code }}">{% if what == "minutes" %}{{ bank.size_for(key, code).minutes | in_time | replace("minutes", "min" if bank.size_for(key, code).minutes > 60 else "minutes") }}{% else %}{{ bank.size_for(key, code)[what] }}{% endif %}</span>{% endfor %}{% endfor %}{% endmacro %}
+            <dl class="both">
+                <div><dt>Questions</dt><dd>{{ each("questions") }}</dd></div>
+                <div><dt>Marks</dt><dd>{{ each("marks") }}</dd></div>
+                <div><dt>Time</dt><dd><span class="exam">{{ each("minutes") }}</span><span class="own" id="own-says">Your own time</span><span class="none">No timer</span></dd></div>
+            </dl>
+            <button type="submit" class="btn">Make my paper</button>
+        </div>
+    </form>
+</section>
+
+<section class="card notes-row">
+    <p><strong>Need another subject?</strong> Ellie can make a paper from your own notes.</p>
+    {% if notes %}<a class="btn btn-secondary btn-small" href="/notes/{{ notes.id }}">Open my notes</a>{% else %}<a class="btn btn-secondary btn-small" href="/">Add notes</a>{% endif %}
+</section>
+{% endblock %}
+
+{% block scripts %}
+<script>
+    // The summary shows your own time as you type it
+    var own = document.getElementById("own-minutes"), says = document.getElementById("own-says");
+    function ownTime() { says.textContent = own.value && own.checkValidity() ? own.value + " minutes" : "Your own time"; }
+    own.addEventListener("input", ownTime);
+    ownTime();
+</script>
+{% endblock %}

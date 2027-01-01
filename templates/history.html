@@ -3,24 +3,40 @@
 {% import "_erase.html" as er %}
 {% import "_icons.html" as icons %}
 
-{% block title %}Quiz history - Recall Rush{% endblock %}
+{% block title %}History - Recall Rush{% endblock %}
 
 {% block content %}
 <div class="page-head">
     <div>
-        <h1>Quiz history</h1>
-        {% if attempts %}<p class="page-sub">Open any quiz to see your answers, tips and revision links.</p>{% endif %}
+        <h1>History</h1>
+        {% if attempts or papers %}<p class="page-sub">Everything you've done. Open one to see your answers.</p>{% endif %}
     </div>
 </div>
 
 {% if erased %}<p class="notice cleared" role="status">{{ erase.done }}</p>{% endif %}
 
-{% if attempts %}
+{% if attempts or papers %}
+<nav class="jump" aria-label="Parts of this page"><a href="#papers">Exam papers <span>{{ papers | length }}</span></a><a href="#quizzes">Quizzes <span>{{ attempts | length }}</span></a></nav>
+
+<section class="card" id="papers" aria-labelledby="papers-title">
+    <h2 id="papers-title">Your exam papers</h2>
+    {% if papers %}
+    <ul class="paper-list">
+        {% for p in papers %}
+        <li><a href="/exam/{{ p.id }}"><span><strong>{{ p.topic }}</strong><span class="muted">{{ p.about }} · <span class="date">{{ p.created_at | when }}</span></span></span>
+            <b>{% if p.state == "marked" and p.total %}<span class="sr-only">Score: </span>{{ p.score }}/{{ p.total }}<span class="sr-only"> marks</span>{% elif p.state == "ready" and not p.answers_json %}Start{% else %}Carry on{% endif %}</b></a></li>
+        {% endfor %}
+    </ul>
+    {% else %}<p class="muted">No papers yet. <a href="/exam-papers">Make your first one</a></p>{% endif %}
+</section>
+
+<section id="quizzes" aria-labelledby="quizzes-title">
+    <h2 class="history-title" id="quizzes-title">Your quizzes</h2>
     {% for a in attempts %}
     <a class="attempt-link" href="/history/{{ a['id'] }}">
         <div class="card attempt">
             <div class="attempt-info">
-                <h2>{{ a["topic"] }}</h2>
+                <h3>{{ a["topic"] }}</h3>
                 <p>{{ a["taken_at"] | when }}{% if a["difficulty"] %} · {{ difficulties[a["difficulty"]] }}{% endif %}</p>
             </div>
             {% set pct = (a["score"] / a["total"] * 100) if a["total"] else 0 %}
@@ -28,20 +44,16 @@
             <span class="attempt-go">{{ icons.icon("chevron-right", 22) }}</span>
         </div>
     </a>
+    {% else %}<p class="muted">No quizzes yet. <a href="/">Add some notes</a> and Ellie will make you one.</p>
     {% endfor %}
+</section>
 {% else %}
     <section class="card empty-state empty-big">
         {{ e.ellie("search", 150, "Ellie searching with a magnifying glass") }}
-        <p>Ellie looked everywhere, but there are no quizzes yet. Add some notes and she'll make you one!</p>
-        <a class="btn" href="/">Add notes</a>
+        <p>Ellie looked everywhere, but there's nothing here yet. Try a quiz on your notes, or an exam paper!</p>
+        <div class="actions"><a class="btn" href="/">Add notes</a><a class="btn btn-secondary" href="/exam-papers">Exam papers</a></div>
     </section>
 {% endif %}
-
-{% if attempts %}
-<div class="actions">
-    <a class="btn" href="/">Add notes</a>
-</div>
-{% endif %}
-{% if attempts %}<div class="erase-row">{{ er.button(erase) }}</div>{% endif %}
-{% if attempts %}{{ er.popup(erase) }}{% endif %}
+{% if attempts or papers %}<div class="erase-row">{{ er.button(erase) }}</div>{% endif %}
+{% if attempts or papers %}{{ er.popup(erase) }}{% endif %}
 {% endblock %}

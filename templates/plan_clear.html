@@ -1,0 +1,11 @@
+{% extends "base.html" %}
+{% import "_plan_clear.html" as pc %}
+
+{% block title %}Clear your plan? - Recall Rush{% endblock %}
+
+{% block content %}
+<section class="card erase-page">
+    {% if plan.all_topics %}{{ pc.question(plan.all_topics) }}
+    {% else %}<h1>Your plan is already clear</h1><div class="actions"><a class="btn" href="/plan">Back to My plan</a></div>{% endif %}
+</section>
+{% endblock %}

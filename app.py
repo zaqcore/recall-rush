@@ -22,6 +22,10 @@ from pptx import Presentation
 
 load_dotenv()
 import accessibility
+import exam
+import subjects
+from subjects import SUBJECTS
+import pictures
 import plan
 import rewards
 import accounts   # after load_dotenv, so it can read the bot-check keys from .env
@@ -207,6 +211,10 @@ class AIBusyError(Exception):
     """The free AI limit was hit. The message is safe to show to the user."""
 
 
+class AIUsedUpError(AIBusyError):
+    """The whole day's allowance has gone, so waiting a minute won't help."""
+
+
 # ---------------------------------------------------------------- visitors
 
 @app.before_request
@@ -215,6 +223,18 @@ def block_other_sites():
     (so a trick page can't sign you out or erase your history)."""
     if request.method == "POST" and request.headers.get("Sec-Fetch-Site") == "cross-site":
         abort(403)
+
+
+# Pages you can only open once you've signed in, or picked "Try without an account" on the welcome screen.
+# A paper or quiz you're in the middle of isn't here: opening the site again in another tab mustn't
+# stop you handing it in. (Nobody else can open those anyway.)
+INSIDE = ("/plan", "/exam-papers", "/progress", "/history", "/leaderboard")
+
+
+@app.before_request
+def welcome_first():
+    if request.method == "GET" and request.path.startswith(INSIDE) and accounts.locked_out():
+        return redirect("/?first=1", code=303)
 
 
 @app.before_request
@@ -253,6 +273,7 @@ def inject_settings():
         "question_counts": QUESTION_COUNTS,
         "difficulties": DIFFICULTIES,
         "online_demo": os.getenv("RENDER") == "true",
+        "locked": accounts.locked_out(),        # still on the welcome screen, so there's no menu yet
         "data_kept": using_postgres(),   # saved in Neon, so it lasts when the demo sleeps
         **accounts.template_values(),    # who's signed in, for the badge at the top
     }
@@ -268,7 +289,20 @@ def inline_code(text):
     """The AI writes code in `backticks`: show it as code. Everything else is escaped first,
     so this is safe to use on AI text."""
     safe = str(escape(text or ""))
+    safe = re.sub(r"(\d+)⁄(\d+)", r'<span class="frac"><span>\1</span><span class="sr-only"> over </span><span>\2</span></span>', safe)   # 3⁄4 stacked, in maths papers
     return Markup(re.sub(r"`([^`\n]+)`", r"<code>\1</code>", safe))
+
+
+app.template_filter("picture")(pictures.draw)      # tables, charts and shapes in exam papers
+app.template_filter("in_time")(exam.in_time)
+app.template_filter("room")(exam.room)
+app.template_filter("how_marked")(exam.how_marked)
+
+
+@app.template_global()
+def full_papers_a_day():
+    """The live site's limit, shown next to the choices so it's never a surprise. 0 on your own laptop."""
+    return exam.PAPERS_A_DAY if ONLINE else 0
 
 
 @app.template_filter("slug")
@@ -495,11 +529,11 @@ def call_ai(system, user, max_tokens, model=MODEL, reasoning="low", retries=1):
                 continue
         if response.status_code in (413, 429):
             if "per day" in response.text:
-                raise AIBusyError(
-                    "Today's free AI allowance has been used up. "
-                    "It resets within 24 hours. Your saved notes and history still work."
+                raise AIUsedUpError(
+                    "Ellie is taking a short break. She'll be back soon, within 24 hours at most. "
+                    "Your saved notes and history still work."
                 )
-            raise AIBusyError("The free AI is busy right now. Wait about a minute, then try again.")
+            raise AIBusyError("Ellie is busy right now. Wait about a minute, then try again.")
         response.raise_for_status()
         return response.json()["choices"][0]["message"].get("content") or ""
     return ""
@@ -511,6 +545,27 @@ def call_helper(system, user, max_tokens):
         return call_ai(system, user, max_tokens, model=HELPER_MODEL, retries=0)
     except Exception:
         return call_ai(system, user, max_tokens, model=MODEL, retries=0)
+
+
+def ask_either(system, user, max_tokens, first=MODEL, reasoning="low"):
+    """Exam practice is big, and each model has its own limit: if one is busy, ask the other."""
+    second = HELPER_MODEL if first == MODEL else MODEL
+    try:
+        return call_ai(system, user, max_tokens, model=first, reasoning=reasoning, retries=0)
+    except Exception as err:
+        try:
+            return call_ai(system, user, max_tokens, model=second, reasoning=reasoning, retries=0)
+        except AIUsedUpError:
+            raise err      # if the first is only busy for a minute, that's the better news
+
+
+def ask_big(system, user, max_tokens):
+    """Checking needs the bigger model, thinking harder, so wait for it if it's busy.
+    Only use the smaller one if the bigger one is used up for the day."""
+    try:
+        return call_ai(system, user, max_tokens, model=HELPER_MODEL, reasoning="medium", retries=0)
+    except AIUsedUpError:
+        return call_ai(system, user, max_tokens, model=MODEL, reasoning="medium", retries=0)
 
 
 def friendly_error(err):
@@ -668,7 +723,7 @@ def recent_attempts(note_id, count):
     db = get_db()
     rows = db.execute(
         "SELECT score, total, difficulty FROM quiz_attempts "
-        "WHERE note_id = ? AND user_id = ? ORDER BY id DESC LIMIT ?",
+        "WHERE note_id = ? AND user_id = ? AND exam_id IS NULL ORDER BY id DESC LIMIT ?",
         (note_id, current_user(), count),
     ).fetchall()
     db.close()
@@ -1298,16 +1353,11 @@ def extract_text(file):
 @app.route("/")
 def index():
     if accounts.needs_welcome():
-        return render_template("welcome.html", welcome=True)
+        return render_template("welcome.html", welcome=True, subjects=SUBJECTS.values())
     db = get_db()
-    last = db.execute(
-        "SELECT id, topic, score, total, note_id, taken_at FROM quiz_attempts WHERE user_id = ? ORDER BY taken_at DESC LIMIT 1",
-        (current_user(),),
-    ).fetchone()
     mine = rewards.summary(db, current_user())
-    today = plan.make_plan(db, current_user(), get_topic_list)
     db.close()
-    return render_template("index.html", last=last, mine=mine, plan=today, tip=plan.tip_of_the_day())
+    return render_template("index.html", mine=mine, tip=plan.tip_of_the_day())
 
 
 # The browser-tab icon: a simpler Ellie with chunky features, so she still reads at 16 px
@@ -1317,8 +1367,8 @@ FAVICON_SVG = (
     '<ellipse cx="188" cy="112" rx="48" ry="56" transform="rotate(14 188 112)" fill="#7FA6F5"/>'
     '<path d="M210 84 L186 118 H200 L193 144 L218 106 H204 L211 84 Z" fill="#FF9F1C" '
     'stroke="#FF9F1C" stroke-width="8" stroke-linejoin="round"/>'
-    '<path d="M120 124 C120 170 130 196 156 188" fill="none" stroke="#6390EE" stroke-width="40" stroke-linecap="round"/>'
     '<circle cx="120" cy="108" r="66" fill="#7FA6F5"/>'
+    '<path d="M120 124 C120 170 130 196 156 188" fill="none" stroke="#6390EE" stroke-width="40" stroke-linecap="round"/>'
     '<path d="M120 124 C120 170 130 196 156 188" fill="none" stroke="#7FA6F5" stroke-width="32" stroke-linecap="round"/>'
     '<circle cx="98" cy="102" r="12" fill="#172036"/><circle cx="142" cy="102" r="12" fill="#172036"/>'
     '<circle cx="102" cy="97" r="4" fill="#FFFFFF"/><circle cx="146" cy="97" r="4" fill="#FFFFFF"/>'
@@ -1404,19 +1454,19 @@ SORRY = {   # why a memory trick couldn't be made
     "limit": f"That's {plan.TRICKS_A_DAY} memory tricks today, which is the most Ellie can make. She'll have more tomorrow.",
     "topic": "Ellie can't find that topic in your notes any more. Try another one.",
     "empty": "Ellie couldn't think of a good trick this time. Try again, or pick another topic.",
-    "busy": "The free AI is busy or used up for now, so Ellie couldn't make a trick. Your plan and quizzes so far are safe. Try again later.",
+    "busy": "Ellie is too busy to make a trick right now. Your plan and quizzes so far are safe. Try again later.",
 }
 
 
-def show_plan(problem="", status=200):
+def show_plan(problem="", status=200, page="plan.html"):
     db = get_db()
     today = plan.make_plan(db, current_user(), get_topic_list)
     tricks = plan.tricks_for(db, current_user())
     db.close()
     return render_template(
-        "plan.html", plan=today, tricks=tricks, guide=plan.GUIDE, skip=plan.SKIP, minute_choices=plan.MINUTES, problem=problem,
+        page, plan=today, tricks=tricks, guide=plan.GUIDE, skip=plan.SKIP, minute_choices=plan.MINUTES, problem=problem,
         sorry=SORRY.get(request.args.get("sorry", "")), saved=bool(request.args.get("saved")),
-        new_trick=request.args.get("trick", type=int), first_day=rewards.today().isoformat(),
+        cleared=request.args.get("cleared", 0, type=int), new_trick=request.args.get("trick", type=int), first_day=rewards.today().isoformat(),
     ), status
 
 
@@ -1433,6 +1483,19 @@ def plan_settings():
     problem = plan.save_choices(db, current_user(), request.form.get("minutes", type=int), request.form.get("exam", "").strip())
     db.close()
     return show_plan(problem, 400) if problem else redirect("/plan?saved=1", code=303)
+
+
+@app.route("/plan/clear", methods=["GET", "POST"])
+def clear_plan():
+    """Take topics out of the plan. GET asks which ones (the page for browsers without JavaScript)."""
+    if request.method == "GET":
+        return show_plan(page="plan_clear.html")
+    db = get_db()
+    mine = plan.make_plan(db, current_user(), get_topic_list)["all_topics"]
+    wanted = set(request.form.getlist("topic"))
+    count = plan.clear_topics(db, current_user(), [name for name in mine if name in wanted])
+    db.close()
+    return redirect(f"/plan?cleared={count}" if count else "/plan", code=303)
 
 
 @app.route("/plan/trick", methods=["GET", "POST"])
@@ -1544,6 +1607,7 @@ def view_notes(note_id):
         topic=note["topic"],
         too_long=bool(request.args.get("long")),
         setup=quiz_setup_for(note["id"]),
+        exam_topics=get_topic_list(note["revision_html"]),
     )
 
 
@@ -1732,21 +1796,364 @@ def submit_quiz():
         breakdown=add_topic_details(breakdown, links, tips),
         level_up=(DIFFICULTIES[up[0]], DIFFICULTIES[up[1]]) if up else None,
         setup=quiz_setup_for(note_id),
+        exam_topics=get_topic_list(note["revision_html"]) if note else [],
         reward=reward,
         back=back,
         focus=quiz_row["focus"],
     )
 
 
+# ---------------------------------------------------------------- exam practice (exam.py does the thinking)
+
+EXAM_WORK_SECONDS = 100      # one piece of AI work never takes longer than this
+
+
+def get_exam(db, exam_id):
+    return db.execute("SELECT * FROM exams WHERE id = ? AND user_id = ?", (exam_id, current_user())).fetchone()
+
+
+def no_exam():
+    return render_template("result.html", error="We can't find that exam. If you started it on another device, sign in to see it."), 404
+
+
+def time_choice():
+    """Exam time, your own time or no timer, from the form. Returns (choice, minutes or None)."""
+    timer, minutes = request.form.get("timer", "exam"), None
+    if timer == "own":
+        minutes = request.form.get("minutes", type=int)
+        minutes = min(exam.OWN_TIME[1], max(exam.OWN_TIME[0], minutes)) if minutes else None     # empty: exam time
+    return timer, minutes
+
+
+def exams_today(db, kind):
+    """How long each paper made in the last 24 hours was, to keep to the daily limits. The limits are only
+    for the live site, where everyone shares the AI: on your own laptop this is always empty."""
+    if not ONLINE:
+        return []
+    since = (datetime.now() - timedelta(days=1)).isoformat()
+    return [row["num_questions"] for row in db.execute(
+        f"SELECT num_questions FROM exams WHERE user_id = ? AND created_at > ? AND {kind}", (current_user(), since)).fetchall()]
+
+
+@app.route("/exam-papers", methods=["GET", "POST"])
+def exam_papers():
+    """Whole-subject papers, with no notes needed. The subjects and their questions are in the subjects folder."""
+    chosen = request.values.get("subject", session.get("paper_subject"))
+    if chosen not in SUBJECTS:
+        chosen = next(iter(SUBJECTS))
+    bank = SUBJECTS[chosen]
+    if request.method == "GET":
+        db = get_db()
+        notes = db.execute("SELECT id FROM notes WHERE user_id = ? ORDER BY id DESC LIMIT 1", (current_user(),)).fetchone()
+        last = db.execute("SELECT choice FROM exams WHERE user_id = ? AND subject = ? ORDER BY id DESC LIMIT 1", (current_user(), chosen)).fetchone()
+        db.close()
+        # Start with what you picked last time: you only study one History topic
+        choice = last["choice"] if last and last["choice"] in bank.choices else next(iter(bank.choices))
+        return render_template("exam_papers.html", groups=subjects.by_group(), chosen=chosen, bank=bank, choice=choice, notes=notes)
+    choice = request.form.get("choice") if request.form.get("choice") in bank.choices else next(iter(bank.choices))
+    code = request.form.get("num_questions", type=int)
+    if code not in bank.sizes:
+        code = max(bank.sizes)
+    timer, minutes = time_choice()
+    db = get_db()
+    if len(exams_today(db, "subject IS NOT NULL")) >= exam.EXAMS_A_DAY:
+        db.close()
+        return render_template("result.html", error="You've done lots of exam practice today, great work! You can start another one tomorrow.", retry=True), 429
+    # Leave out the questions in your last two papers if there are enough others
+    last = db.execute("SELECT questions_json FROM exams WHERE user_id = ? AND subject = ? AND choice = ? ORDER BY id DESC LIMIT 2",
+                      (current_user(), chosen, choice)).fetchall()
+    seen = {q.get("from") for row in last for q in exam.load(row["questions_json"], [])}
+    exam_id = db.insert(
+        "INSERT INTO exams (user_id, note_id, topic, num_questions, timed, minutes, state, questions_json, subject, choice, created_at) "
+        "VALUES (?, 0, ?, ?, ?, ?, 'ready', ?, ?, ?, ?)",
+        (current_user(), bank.name, code, int(timer != "no"), minutes, json.dumps(bank.make(code, choice, seen)), chosen, choice, datetime.now().isoformat()))
+    db.commit()
+    db.close()
+    session["paper_subject"] = chosen
+    return redirect(f"/exam/{exam_id}", code=303)
+
+
+@app.route("/exam", methods=["POST"])
+def start_exam():
+    note = get_note(request.form.get("note_id", type=int))
+    if not note:
+        return render_template("result.html", error="No notes found. Please add some notes first.")
+    count = request.form.get("num_questions", type=int)
+    if count not in exam.COUNTS:
+        count = exam.COUNTS[0]
+    timer, minutes = time_choice()
+    topics = get_topic_list(note["revision_html"])
+    focus = next((t for t in topics if t == request.form.get("topic")), None) if len(topics) > 1 else None
+
+    db = get_db()
+    made = exams_today(db, "subject IS NULL")
+    if len(made) >= exam.EXAMS_A_DAY or (count == exam.PAPER and made.count(exam.PAPER) >= exam.PAPERS_A_DAY):
+        db.close()
+        problem = ("You've done lots of exam practice today, great work! You can start another one tomorrow."
+                   if len(made) >= exam.EXAMS_A_DAY else
+                   "You can make 2 full papers a day, so Ellie has time for everyone. Try 10 or 15 questions instead.")
+        return render_template("result.html", error=problem, retry=True), 429
+    exam_id = db.insert(
+        "INSERT INTO exams (user_id, note_id, topic, focus, num_questions, timed, minutes, state, created_at) "
+        "VALUES (?, ?, ?, ?, ?, ?, ?, 'writing', ?)",
+        (current_user(), note["id"], focus or note["topic"], focus, count,
+         int(timer != "no"), minutes, datetime.now().isoformat()))
+    db.commit()
+    db.close()
+    return redirect(f"/exam/{exam_id}", code=303)
+
+
+@app.route("/exam/<int:exam_id>")
+def show_exam(exam_id):
+    db = get_db()
+    row = get_exam(db, exam_id)
+    db.close()
+    if not row:
+        return no_exam()
+    questions, answers = exam.load(row["questions_json"], []), exam.load(row["answers_json"], [])
+    marks = exam.load(row["marks_json"], [])
+    bank = SUBJECTS.get(row["subject"])
+    if any(q["kind"] not in ("text", "number") for q in questions) or any(isinstance(a, str) for a in answers):
+        return render_template("result.html", error="This exam practice was made before exam papers changed, so it can't be opened any more. Your score is still saved.")
+    if row["state"] in ("writing", "marking"):
+        page = render_template("exam_wait.html", exam=row, status=exam_status(row))
+    elif row["state"] == "ready":
+        marks = exam.paper_marks(questions)
+        size = bank.size_for(row["choice"] or next(iter(bank.choices)), row["num_questions"]) if bank else None
+        usual = size["minutes"] if size else exam.minutes_for(marks)
+        page = render_template("exam.html", exam=row, paper=exam.layout(questions), answers=answers or [{}] * len(questions),
+                               marks=marks, minutes=(row["minutes"] or usual) if row["timed"] else 0, bank=bank,
+                               count=len(exam.groups_of(questions)), wanted=size["questions"] if size else exam.questions_in(row["num_questions"]),
+                               formulas=bank.formulas if bank else "maths" if exam.needs_formulas(questions) else None, sums=any(q["kind"] == "number" for q in questions),
+                               empty=bool(request.args.get("empty")))
+    else:
+        got, total = exam.totals(questions, marks)
+        note = get_note(row["note_id"])
+        page = render_template("exam_result.html", exam=row, bank=bank, paper=exam.layout(questions), answers=answers, marks=marks, score=got, total=total, counted=exam.counted(questions, marks),
+                               breakdown=exam.by_topic(questions, marks), note_id=note["id"] if note else None,
+                               exam_topics=get_topic_list(note["revision_html"]) if note else [],
+                               past_papers=exam.PAST_PAPERS, changed=bool(request.args.get("changed")))
+    response = make_response(page)
+    response.headers["Cache-Control"] = "no-store"     # Back always shows the exam as it is now
+    return response
+
+
+def exam_status(row, wait=0, error=None):
+    """How far the writing or marking has got, for the waiting page."""
+    marks = exam.load(row["marks_json"], [])
+    if row["state"] == "marking":
+        texts = sum(1 for m in marks if m is None or m["by"] == "ellie")
+        done, total = texts - len(exam.waiting(marks)), texts
+    else:
+        done, total = row["part"], exam.parts_for(row["num_questions"])
+        checking = any(q.get("new") for q in exam.load(row["questions_json"], []))
+        return {"state": row["state"], "done": done, "total": total, "wait": wait, "error": error, "checking": checking}
+    return {"state": row["state"], "done": done, "total": total, "wait": wait, "error": error}
+
+
+@app.route("/exam/<int:exam_id>/step", methods=["POST"])
+def exam_step(exam_id):
+    """Do the next piece of work: write one part, or mark a few answers. The waiting page calls this
+    until the exam is ready. Without JavaScript, a button does the same."""
+    now = datetime.now()
+    db = get_db()
+    row = get_exam(db, exam_id)
+    if not row:
+        db.close()
+        return no_exam()
+    wait, error = 0, None
+    mine = row["state"] in ("writing", "marking") and db.execute(     # only one tab at a time
+        "UPDATE exams SET working_until = ? WHERE id = ? AND state = ? AND part = ? "
+        "AND (working_until IS NULL OR working_until < ?)",
+        ((now + timedelta(seconds=EXAM_WORK_SECONDS)).isoformat(), exam_id, row["state"], row["part"], now.isoformat())).rowcount
+    db.commit()
+    db.close()       # don't hold a database connection while the AI thinks
+    if mine:
+        try:
+            changes = write_part(row) if row["state"] == "writing" else mark_some(row)
+        except AIUsedUpError as err:
+            changes, error = {}, str(err)
+        except AIBusyError:
+            changes, wait = {}, 20
+        except Exception as err:
+            changes, error = {}, friendly_error(err)
+        db = get_db()
+        changes["working_until"] = None
+        db.execute(f"UPDATE exams SET {', '.join(name + ' = ?' for name in changes)} WHERE id = ?", (*changes.values(), exam_id))
+        row = get_exam(db, exam_id)
+        if row["state"] == "marked" and not row["attempt_id"]:
+            save_exam_result(db, row)
+            row = get_exam(db, exam_id)
+        db.commit()
+        db.close()
+    elif row["state"] in ("writing", "marking"):
+        wait = 3        # another tab is on it
+    if request.headers.get("X-Step"):
+        return exam_status(row, wait, error)
+    if error:
+        return render_template("result.html", error=error, retry=True)
+    return redirect(f"/exam/{exam_id}", code=303)
+
+
+def write_part(row):
+    """Write the next questions, or check the ones just written. Returns the columns to change."""
+    part, count, tries = row["part"], row["num_questions"], row["tries"]
+    parts = exam.parts_for(count)
+    level = LEVELS.get(session.get("level"), "a school or college student")
+    questions = exam.load(row["questions_json"], [])
+    note = get_note(row["note_id"])
+    topics = [row["focus"]] if row["focus"] else get_topic_list(note["revision_html"])
+    now = exam.topics_for_part(topics, part, parts)
+    source = "\n\n".join(topic_text(note["revision_html"], t) for t in now).strip()
+    source = source or notes_as_text(note["revision_html"]).strip() or note["original_text"]
+    new = [q for q in questions if q.get("new")]
+    if new:
+        # A second look at the new ones, from the bigger model, thinking harder
+        kept, gone = exam.after_checking(ask_big(*exam.checking_request(new, level, source)), new)
+        groups = {q["group"] for q in kept}
+        questions = [{**q, "new": False} for q in questions if not q.get("new") or q["group"] in groups]
+        questions = exam.add_new(questions, [], count)                 # number them again without the gaps
+    else:
+        # The two models take turns, because each has its own limit. A second try goes to the other one.
+        raw = ask_either(*exam.writing_request(source, now, count, part, level, questions), first=MODEL if (part + tries) % 2 else HELPER_MODEL)
+        fresh = [{**q, "new": True} for q in exam.not_from_notes(exam.parse(raw, now), source)]
+        added = exam.add_new(questions, fresh, count, part)
+        if len(added) > len(questions):
+            return {"questions_json": json.dumps(added)}               # next step: check them
+    if exam.still_to_write(questions, count, part) and tries < 2:
+        return {"questions_json": json.dumps(questions), "tries": tries + 1}      # some were thrown away: one more go for those
+    if not questions:
+        raise FileProblem("Ellie couldn't write exam questions from these notes this time. Please try again, or add more detail to your notes.")
+    # Still nearly all thrown away or repeats, so the notes have run out: stop here rather than pad it out
+    made = len(exam.groups_of([q for q in questions if q.get("go") == part]))
+    finished = part + 1 >= parts or made < 2
+    return {"questions_json": json.dumps(questions), "part": part + 1, "tries": 0, "state": "ready" if finished else "writing"}
+
+
+def mark_some(row):
+    """Mark the next few text answers. Returns the columns to change."""
+    questions, answers = json.loads(row["questions_json"]), json.loads(row["answers_json"])
+    marks = json.loads(row["marks_json"])
+    which = exam.next_to_mark(answers, marks)
+    if which:
+        done = exam.read_marking(ask_either(*exam.marking_request(questions, answers, which), first=HELPER_MODEL), questions, answers, which)
+        for i, mark in done.items():
+            marks[i] = mark
+        if not done:
+            if row["tries"] < 1:
+                return {"tries": row["tries"] + 1}
+            marks = exam.mark_yourself(questions, marks)
+    return {"marks_json": json.dumps(marks), "tries": 0, "state": "marking" if exam.waiting(marks) else "marked"}
+
+
+def save_exam_result(db, row):
+    attempt = exam.record(db, row, json.loads(row["questions_json"]), json.loads(row["marks_json"]))
+    db.execute("UPDATE exams SET attempt_id = ? WHERE id = ?", (attempt, row["id"]))
+
+
+def sent_answers(questions):
+    """Each part has up to three boxes: q3 (words or working), q3a (the answer line) and q3t (Yes or No)."""
+    return [exam.clean_answer(q, {"words": request.form.get(f"q{i}"), "answer": request.form.get(f"q{i}a"), "tick": request.form.get(f"q{i}t"),
+                                  "boxes": request.form.getlist(f"q{i}b")})
+            for i, q in enumerate(questions)]
+
+
+@app.route("/exam/<int:exam_id>/save", methods=["POST"])
+def save_exam_answers(exam_id):
+    """The page sends the answers here as you go, so a closed tab doesn't lose them."""
+    db = get_db()
+    row = get_exam(db, exam_id)
+    if row and row["state"] == "ready":
+        db.execute("UPDATE exams SET answers_json = ? WHERE id = ? AND state = 'ready'",
+                   (json.dumps(sent_answers(json.loads(row["questions_json"]))), exam_id))
+        db.commit()
+    db.close()
+    return "", 204 if row else 404
+
+
+@app.route("/exam/<int:exam_id>/hand-in", methods=["POST"])
+def hand_in_exam(exam_id):
+    db = get_db()
+    row = get_exam(db, exam_id)
+    if not row:
+        db.close()
+        return no_exam()
+    if row["state"] == "ready":
+        questions = json.loads(row["questions_json"])
+        answers = sent_answers(questions)
+        if not any(answers):
+            db.close()
+            return redirect(f"/exam/{exam_id}?empty=1", code=303)
+        marks = exam.first_marks(questions, answers)
+        mine = db.execute(      # a double click only counts once
+            "UPDATE exams SET state = ?, answers_json = ?, marks_json = ?, tries = 0, working_until = NULL WHERE id = ? AND state = 'ready'",
+            ("marking" if exam.waiting(marks) else "marked", json.dumps(answers), json.dumps(marks), exam_id)).rowcount
+        if mine and not exam.waiting(marks):
+            save_exam_result(db, get_exam(db, exam_id))
+        db.commit()
+    db.close()
+    return redirect(f"/exam/{exam_id}", code=303)
+
+
+@app.route("/exam/<int:exam_id>/mark-myself", methods=["POST"])
+def mark_exam_myself(exam_id):
+    """The AI is used up or not answering: the student marks the rest from the mark scheme."""
+    db = get_db()
+    row = get_exam(db, exam_id)
+    if not row:
+        db.close()
+        return no_exam()
+    if row["state"] == "marking":
+        marks = exam.mark_yourself(json.loads(row["questions_json"]), json.loads(row["marks_json"]))
+        if db.execute("UPDATE exams SET state = 'marked', marks_json = ? WHERE id = ? AND state = 'marking'",
+                      (json.dumps(marks), exam_id)).rowcount:
+            save_exam_result(db, get_exam(db, exam_id))
+        db.commit()
+    db.close()
+    return redirect(f"/exam/{exam_id}", code=303)
+
+
+@app.route("/exam/<int:exam_id>/marks", methods=["POST"])
+def change_exam_mark(exam_id):
+    """Change which points one text answer gets."""
+    db = get_db()
+    row = get_exam(db, exam_id)
+    if not row:
+        db.close()
+        return no_exam()
+    number = request.form.get("question", type=int)
+    questions, marks = exam.load(row["questions_json"], []), exam.load(row["marks_json"], [])
+    if row["state"] == "marked" and number is not None and 0 <= number < len(questions) and marks[number]["by"] != "blank":
+        ticked = request.form.getlist("point")
+        hits = [str(n) in ticked for n in range(len(questions[number]["points"]))]
+        old = marks[number]
+        if hits != old["hits"] or old["by"] == "you-next":
+            marks[number] = exam.text_mark(questions[number], hits, old["why"] if hits == old["hits"] else None, "you")
+            db.execute("UPDATE exams SET marks_json = ? WHERE id = ?", (json.dumps(marks), exam_id))
+            if row["attempt_id"]:
+                exam.record(db, row, questions, marks)
+            db.commit()
+    db.close()
+    return redirect(f"/exam/{exam_id}?changed=1#p{number or 0}", code=303)
+
+
 @app.route("/history")
 def history():
     db = get_db()
     attempts = db.execute(
-        "SELECT * FROM quiz_attempts WHERE user_id = ? ORDER BY taken_at DESC",
+        "SELECT * FROM quiz_attempts WHERE user_id = ? AND exam_id IS NULL ORDER BY taken_at DESC",
         (current_user(),),
     ).fetchall()
+    papers = [dict(row) for row in db.execute(
+        "SELECT e.id, e.topic, e.state, e.num_questions, e.answers_json, e.subject, e.choice, e.created_at, a.score, a.total FROM exams e "
+        "LEFT JOIN quiz_attempts a ON a.id = e.attempt_id WHERE e.user_id = ? ORDER BY e.id DESC", (current_user(),)).fetchall()]
     db.close()
-    return render_template("history.html", attempts=attempts, difficulties=DIFFICULTIES,
+    for p in papers:       # what kind of paper it was, in words
+        bank = SUBJECTS.get(p["subject"])
+        kind = bank.choices.get(p["choice"], "") if bank else "From your notes"
+        length = bank.sizes.get(p["num_questions"], {}).get("label", "") if bank else "Full paper" if p["num_questions"] == exam.PAPER else f'{p["num_questions"]} questions'
+        p["about"] = " · ".join(x for x in (kind, length) if x)
+    return render_template("history.html", attempts=attempts, papers=papers, difficulties=DIFFICULTIES,
                            erase=ERASE["history"], erased=bool(request.args.get("erased")))
 
 
@@ -1763,11 +2170,11 @@ ERASE = {
     },
     "history": {
         "what": "history",
-        "title": "Erase your quiz history?",
-        "text": "Every quiz you've taken is deleted, and your progress goes with it, because progress comes from your quizzes. Your notes, points and rank stay.",
+        "title": "Erase your history?",
+        "text": "Every quiz and exam paper is deleted, and your progress goes with them, because that's where it comes from. Your notes, points and rank stay.",
         "button": "Yes, erase history",
         "back": "/history",
-        "done": "All cleared! Your quiz history is empty.",
+        "done": "All cleared! Your history is empty.",
     },
 }
 
@@ -1794,6 +2201,7 @@ def erase(what):
         db.execute("DELETE FROM quiz_attempts WHERE user_id = ?", (uid,))
         # handed-in quizzes go too, or opening one again would wait for a result that's gone
         db.execute("DELETE FROM quizzes WHERE user_id = ? AND submitted = 1", (uid,))
+        db.execute("DELETE FROM exams WHERE user_id = ?", (uid,))
         db.execute("DELETE FROM progress_resets WHERE user_id = ?", (uid,))
     db.commit()
     db.close()
@@ -1810,6 +2218,9 @@ def history_detail(attempt_id):
     if not attempt:
         db.close()
         return render_template("result.html", error="We can't find that quiz result. If you took it on another device, sign in to see it."), 404
+    if attempt["exam_id"]:
+        db.close()
+        return redirect(f"/exam/{attempt['exam_id']}")
     rows = db.execute(
         "SELECT * FROM question_results WHERE attempt_id = ? ORDER BY id", (attempt_id,)
     ).fetchall()
